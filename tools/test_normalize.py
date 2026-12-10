@@ -31,11 +31,18 @@ def make_docx(path, paragraphs):
 class ChordLineTest(unittest.TestCase):
     def test_righe_di_accordi_italiani_e_inglesi(self):
         for line in ["RE- FA SIb FA", "Fa#-7 RE LA Fadim FA#- SI MI", "D#m Sib C7 F Sib",
-                     "LA LA7+ RE", "DO MI- LA- FA | x2", "Cm7 F", "SOL/SI LA4 Asus4 Cadd9", "RE– FA"]:
+                     "LA LA7+ RE", "DO MI- LA- FA | x2", "Cm7 F", "SOL/SI LA4 Asus4 Cadd9", "RE– FA",
+                     # righe vere dei file di AURA: bassi minori, doppie barre, parole e refusi in mezzo
+                     "LA-7 MI-7 FA RE-7 SOL/SOL4/SOL", "FA DO/MI RE-7 DO/RE-", "SI- SOL LA/SI- LA",
+                     "FA#- SOL#- FA#- SOL#4/SOL#-", "LA- MI- LA- FA MI- DO stop", "SI- LA SOL 4V",
+                     "SOL SI- MI- DO LA- SI- RE SOL----", "MI- RE DO Soò SI- RE",
+                     "RE-/DO RE-/DO RE-/DO RE-/DO ( PAUSA)", "FA#-SI-7 LA RE SI- SOL RE"]:
             self.assertTrue(n.is_chord_line(line), line)
 
     def test_righe_che_non_sono_accordi(self):
-        for line in ["INTRO", "STROFA", "SOLO", "RIT (x2)", "THOSE SWEET WORDS", "BREAK", "FINALE", "x2", ""]:
+        for line in ["INTRO", "STROFA", "SOLO", "RIT (x2)", "THOSE SWEET WORDS", "BREAK", "FINALE", "x2", "",
+                     "STROFA PONTE RITORNELLO", "RIT (power chords)", "BRIDGE (solo tastiera)", "Rihanna",
+                     "INTRO RIFF KEYBOARDS", "FINALE A CAPPELLA"]:
             self.assertFalse(n.is_chord_line(line), line)
 
 

@@ -28,6 +28,20 @@ def make_docx(path, paragraphs):
         z.writestr("word/document.xml", doc)
 
 
+class LineKindTest(unittest.TestCase):
+    def test_righe_di_tablatura(self):
+        for line in ["G|-----|", "A|-1~-3~-5~---1~-3~----|", "E|---3-3-|", "e|--0h2--|", "D|-5-5-5-5-------|"]:
+            self.assertTrue(n.is_tab_line(line), line)
+        for line in ["G D A", "| x2 |", "RE- FA", "Gm|"]:
+            self.assertFalse(n.is_tab_line(line), line)
+
+    def test_sezioni_e_testo_cantato(self):
+        for line in ["INTRO", "Verse", "RIT (x2)", "THOSE SWEET WORDS", "Rihanna", "BRIDGE (solo tastiera)", "Intro solo base"]:
+            self.assertTrue(n.is_section(line), line)
+        for line in ["Per un'ora d'amore non so cosa farei", "chiudo gli occhi senza te", "le serate non finiscono mai"]:
+            self.assertFalse(n.is_section(line), line)
+
+
 class ChordLineTest(unittest.TestCase):
     def test_righe_di_accordi_italiani_e_inglesi(self):
         for line in ["RE- FA SIb FA", "Fa#-7 RE LA Fadim FA#- SI MI", "D#m Sib C7 F Sib",
@@ -59,10 +73,23 @@ class ChordProTest(unittest.TestCase):
         text = n.to_chordpro("BREATH AGAIN", "FRASSETTO",
                              ["BREATH AGAIN", "INTRO", "RE-   RE-", "STROFA", "RE- FA SIb FA"])
         self.assertEqual(text, "{title: BREATH AGAIN}\n{artist: FRASSETTO}\n"
-                               "{comment: INTRO}\nRE- RE-\n{comment: STROFA}\nRE- FA SIb FA\n")
+                               "{comment: INTRO}\n[RE-] [RE-]\n{comment: STROFA}\n[RE-] [FA] [SIb] [FA]\n")
 
     def test_senza_artista(self):
-        self.assertEqual(n.to_chordpro("WHY", "", ["DO MI-"]), "{title: WHY}\nDO MI-\n")
+        self.assertEqual(n.to_chordpro("WHY", "", ["DO MI-"]), "{title: WHY}\n[DO] [MI-]\n")
+
+    def test_testo_cantato_e_tablature(self):
+        text = n.to_chordpro("LEFT OUTSIDE ALONE", "", [
+            "LEFT OUTSIDE ALONE", "Verse", "Bb C D", "G|-----|", "A|-1~-3~|", "D G",
+            "Per un'ora d'amore non so cosa farei", "E|--3--|"])
+        self.assertEqual(text, "{title: LEFT OUTSIDE ALONE}\n{comment: Verse}\n[Bb] [C] [D]\n"
+                               "{start_of_tab}\nG|-----|\nA|-1~-3~|\n{end_of_tab}\n[D] [G]\n"
+                               "Per un'ora d'amore non so cosa farei\n{start_of_tab}\nE|--3--|\n{end_of_tab}\n")
+
+    def test_scheda_con_il_solo_titolo_e_vuota(self):
+        self.assertFalse(n.has_chart("LEFT OUTSIDE ALONE", ["LEFT OUTSIDE ALONE"]))
+        self.assertFalse(n.has_chart("A", []))
+        self.assertTrue(n.has_chart("WHY", ["WHY", "DO MI-"]))
 
 
 class SetlistLineTest(unittest.TestCase):
@@ -128,12 +155,37 @@ class BuildTest(unittest.TestCase):
             self.assertEqual([(p["label"], p["type"]) for p in breath["parts"]], [("Accordi", "chordpro"), ("Basso", "pdf")])
             for p in breath["parts"]:
                 self.assertTrue((out / p["file"]).is_file(), p["file"])
-            self.assertIn("{comment: INTRO}\nRE- FA", (out / breath["parts"][0]["file"]).read_text(encoding="utf-8"))
+            self.assertIn("{comment: INTRO}\n[RE-] [FA]", (out / breath["parts"][0]["file"]).read_text(encoding="utf-8"))
             self.assertEqual([p["label"] for p in songs[first[2]["song"]]["parts"]], ["Spartito"])
             reserve = band["setlists"][1]["items"]
             self.assertEqual([songs[i["song"]]["title"] for i in reserve], ["LOVE ON THE BRAIN"])
             self.assertIn("EXTRA", [s["title"] for s in lib["songs"]])
             self.assertEqual(lib["format"], 1)
+
+    def test_scheda_vuota_saltata_e_versione_piu_recente_per_prima(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d, "grezzi"), Path(d, "libreria")
+            src.mkdir()
+            make_docx(src / "00 BRANI.docx", ["SCALETTA", "PER UN’ORA D’AMORE (CASSANO)", "LEFT OUTSIDE ALONE (ANASTACIA)"])
+            make_docx(src / "04 PER UN_ORA D_AMORE.docx", ["Per un'ora d'amore", "DO#- MI"])
+            make_docx(src / "PER UNORA D'AMORE.docx", ["tutto + 2 semi toni", "Bm D", "Per un'ora d'amore non so cosa farei"])
+            make_docx(src / "21 LEFT OUTSIDE ALONE_.docx", ["LEFT OUTSIDE ALONE"])
+            make_docx(src / "LEFT OUTSIDE ALONE .docx", ["LEFT OUTSIDE ALONE", "Bb C", "G|---|"])
+            os.utime(src / "04 PER UN_ORA D_AMORE.docx", (1_000_000, 1_000_000))
+            os.utime(src / "21 LEFT OUTSIDE ALONE_.docx", (1_000_000, 1_000_000))
+
+            lib = n.build_library([("AURA", src)], out)
+
+            songs = {s["title"]: s for s in lib["songs"]}
+            self.assertEqual(sorted(songs), ["LEFT OUTSIDE ALONE", "PER UN’ORA D’AMORE"])
+            ora = songs["PER UN’ORA D’AMORE"]["parts"]
+            self.assertEqual([p["label"] for p in ora], ["Accordi", "Accordi (vecchia)"])
+            self.assertIn("non so cosa farei", (out / ora[0]["file"]).read_text(encoding="utf-8"))
+            self.assertIn("[DO#-] [MI]", (out / ora[1]["file"]).read_text(encoding="utf-8"))
+            left = songs["LEFT OUTSIDE ALONE"]["parts"]
+            self.assertEqual([p["label"] for p in left], ["Accordi"])
+            self.assertIn("{start_of_tab}\nG|---|", (out / left[0]["file"]).read_text(encoding="utf-8"))
 
     def test_zip_della_libreria(self):
         with tempfile.TemporaryDirectory() as d:

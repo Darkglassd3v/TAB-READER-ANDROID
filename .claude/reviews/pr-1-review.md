@@ -54,3 +54,11 @@ None.
 | Lint | Skipped (nessun linter configurato) |
 | Tests | Pass: 46 test Gradle, test Python OK |
 | Build | Pass: assembleDebug e assembleRelease |
+
+## Seconda passata: tablature, testo cantato, più versioni (commit 3411548)
+
+Nessun punto CRITICAL, HIGH o MEDIUM. Controllati: blocchi di tablatura non chiusi (chiusi
+da `to_chordpro` e, nell'app, finiscono con il file), righe di tablatura che tengono gli
+spazi (`docx_paragraphs`), schede con il solo titolo saltate con avviso, versioni dello
+stesso brano ordinate per data del file con etichette distinte, parti vuote mostrate come
+«Questo brano non ha ancora file». Validazione: 49 test Gradle e 16 test Python verdi.

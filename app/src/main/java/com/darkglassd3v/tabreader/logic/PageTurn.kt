@@ -28,6 +28,7 @@ object PageTurn {
     }
 
     fun step(turn: Turn, scroll: Int, max: Int, viewport: Int, hasNext: Boolean, hasPrev: Boolean): Step {
+        if (!measured(max, viewport)) return Step.Stay
         val page = (viewport * PAGE).roundToInt().coerceAtLeast(1)
         return when (turn) {
             Turn.NEXT -> when {
@@ -45,9 +46,13 @@ object PageTurn {
 
     /** Pagina attuale e totale, contate a giri di pagina dall'inizio. */
     fun pageOf(scroll: Int, max: Int, viewport: Int): Pair<Int, Int> {
+        if (!measured(max, viewport)) return 1 to 1
         val page = (viewport * PAGE).coerceAtLeast(1.0)
         val total = 1 + ceil(max / page).toInt()
         val current = if (scroll >= max) total else 1 + (scroll / page).roundToInt()
         return current.coerceIn(1, total) to total
     }
+
+    /** ScrollState.maxValue vale Int.MAX_VALUE finché il contenuto non è stato misurato. */
+    private fun measured(max: Int, viewport: Int) = max != Int.MAX_VALUE && viewport > 0
 }

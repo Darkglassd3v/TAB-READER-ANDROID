@@ -27,31 +27,38 @@ class PageTurnTest {
 
     @Test
     fun `avanti scorre di quasi uno schermo lasciando una riga di contesto`() {
-        assertEquals(Step.ScrollTo(850), PageTurn.step(Turn.NEXT, scroll = 0, max = 3000, viewport = 1000, hasNext = true, hasPrev = false))
+        assertEquals(Step.ScrollTo(850), PageTurn.step(Turn.NEXT, Press.TAP, scroll = 0, max = 3000, viewport = 1000, hasNext = true, hasPrev = false))
     }
 
     @Test
     fun `avanti vicino alla fine si ferma alla fine`() {
-        assertEquals(Step.ScrollTo(3000), PageTurn.step(Turn.NEXT, scroll = 2500, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
+        assertEquals(Step.ScrollTo(3000), PageTurn.step(Turn.NEXT, Press.TAP, scroll = 2500, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
     }
 
     @Test
-    fun `avanti alla fine passa al brano dopo, se c'e`() {
-        assertEquals(Step.NextSong, PageTurn.step(Turn.NEXT, scroll = 3000, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
-        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, scroll = 3000, max = 3000, viewport = 1000, hasNext = false, hasPrev = true))
+    fun `una pressione alla fine del brano non cambia brano`() {
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.TAP, scroll = 3000, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.TAP, scroll = 0, max = 0, viewport = 1000, hasNext = true, hasPrev = false))
     }
 
     @Test
-    fun `brano che sta in uno schermo passa subito al successivo`() {
-        assertEquals(Step.NextSong, PageTurn.step(Turn.NEXT, scroll = 0, max = 0, viewport = 1000, hasNext = true, hasPrev = false))
+    fun `indietro torna su e in cima una pressione non cambia brano`() {
+        assertEquals(Step.ScrollTo(150), PageTurn.step(Turn.PREV, Press.TAP, scroll = 1000, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
+        assertEquals(Step.ScrollTo(0), PageTurn.step(Turn.PREV, Press.TAP, scroll = 300, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
+        assertEquals(Step.Stay, PageTurn.step(Turn.PREV, Press.TAP, scroll = 0, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
     }
 
     @Test
-    fun `indietro torna su e in cima va al brano prima`() {
-        assertEquals(Step.ScrollTo(150), PageTurn.step(Turn.PREV, scroll = 1000, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
-        assertEquals(Step.ScrollTo(0), PageTurn.step(Turn.PREV, scroll = 300, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
-        assertEquals(Step.PrevSong, PageTurn.step(Turn.PREV, scroll = 0, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
-        assertEquals(Step.Stay, PageTurn.step(Turn.PREV, scroll = 0, max = 3000, viewport = 1000, hasNext = true, hasPrev = false))
+    fun `tenere premuto cambia brano in qualsiasi punto, se c'e`() {
+        assertEquals(Step.NextSong, PageTurn.step(Turn.NEXT, Press.HOLD, scroll = 1000, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
+        assertEquals(Step.PrevSong, PageTurn.step(Turn.PREV, Press.HOLD, scroll = 1000, max = 3000, viewport = 1000, hasNext = true, hasPrev = true))
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.HOLD, scroll = 3000, max = 3000, viewport = 1000, hasNext = false, hasPrev = true))
+        assertEquals(Step.Stay, PageTurn.step(Turn.PREV, Press.HOLD, scroll = 0, max = 3000, viewport = 1000, hasNext = true, hasPrev = false))
+    }
+
+    @Test
+    fun `tenere premuto cambia brano anche prima che lo schermo sia misurato`() {
+        assertEquals(Step.NextSong, PageTurn.step(Turn.NEXT, Press.HOLD, scroll = 0, max = Int.MAX_VALUE, viewport = 0, hasNext = true, hasPrev = false))
     }
 
     @Test
@@ -67,7 +74,7 @@ class PageTurnTest {
         // ScrollState.maxValue vale Int.MAX_VALUE finché il contenuto non è stato misurato
         assertEquals(1 to 1, PageTurn.pageOf(scroll = 0, max = Int.MAX_VALUE, viewport = 1000))
         assertEquals(1 to 1, PageTurn.pageOf(scroll = 0, max = 2000, viewport = 0))
-        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, scroll = 0, max = Int.MAX_VALUE, viewport = 1000, hasNext = true, hasPrev = false))
-        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, scroll = 0, max = 2000, viewport = 0, hasNext = true, hasPrev = false))
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.TAP, scroll = 0, max = Int.MAX_VALUE, viewport = 1000, hasNext = true, hasPrev = false))
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.TAP, scroll = 0, max = 2000, viewport = 0, hasNext = true, hasPrev = false))
     }
 }

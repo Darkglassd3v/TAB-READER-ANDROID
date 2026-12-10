@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -218,14 +220,23 @@ private fun BottomBar(page: String, prevEnabled: Boolean, nextLabel: String, nex
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Button(onClick = { onTurn(Turn.PREV) }, enabled = prevEnabled, colors = colors, modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Text("◀ Indietro", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        // margini interni piccoli: con quelli standard «◀ Indietro» andava a capo; se lo spazio
+        // non basta (telefono piccolo, caratteri di sistema grandi) va a capo, non si taglia
+        Button(
+            onClick = { onTurn(Turn.PREV) },
+            enabled = prevEnabled,
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        ) {
+            Text("◀ Indietro", fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
-        Text(page, Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
+        Text(page, Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
         Button(
             onClick = { onTurn(Turn.NEXT) },
             enabled = nextEnabled,
             colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color.Black),
+            contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.weight(1.4f).fillMaxHeight(),
         ) {
             Text(nextLabel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Tag da pubblicare (es. v0.1.0); vuoto = solo controllo, nessuna release"
+        description: "Versione da pubblicare (es. v0.1.2 o 0.1.2: la v si aggiunge); vuoto = solo controllo, nessuna release"
         required: false
         default: ""
 
@@ -35,6 +35,8 @@ jobs:
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
           TAG="${{ github.event.inputs.release_tag }}"
           if [ -z "$TAG" ] && [ "${{ github.ref_type }}" = tag ]; then TAG="${{ github.ref_name }}"; fi
+          # lanciato a mano con «0.1.1» creava il tag 0.1.1 accanto ai v<versione>: la v si aggiunge
+          if [ -n "$TAG" ]; then TAG="v${TAG#v}"; fi
           if [ -n "$TAG" ] && [ "${TAG#v}" != "$VERSION" ]; then
             echo "::error::Il tag $TAG non è la versione dell'app ($VERSION): niente release"; exit 1
           fi

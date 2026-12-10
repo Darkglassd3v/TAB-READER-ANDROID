@@ -1,0 +1,271 @@
+"""Prova di Tab Reader su un Android vero (telefono collegato o emulatore), con adb.
+
+Installa l'APK, importa lo zip della libreria come farebbe chi lo apre da Drive o Telegram
+(«Apri con» e poi «Importa»), apre ogni scaletta e la percorre tutta con il tasto del pedale
+(freccia destra), controllando per ogni brano che il titolo sia quello giusto e che non
+compaia «non leggibile». Salva uno screenshot per brano.
+
+Uso:
+    python3 tools/prova_telefono.py APK ZIP [--shots cartella]
+
+Esce con 0 se tutto va bene, 1 con l'elenco dei problemi. Usa solo la libreria standard.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+PKG = "com.darkglassd3v.tabreader"
+
+
+def adb(*args, check=True, binary=False):
+    out = subprocess.run(["adb", *args], capture_output=True, check=check)
+    return out.stdout if binary else out.stdout.decode("utf-8", "replace")
+
+
+def screen():
+    """Testi a schermo con il centro del loro riquadro, dal dump di uiautomator."""
+    for _ in range(5):
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+        xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+        if xml.strip().startswith("<?xml"):
+            break
+        time.sleep(1)
+    nodes = []
+    for n in ET.fromstring(xml).iter("node"):
+        text = n.get("text") or n.get("content-desc") or ""
+        m = re.findall(r"\d+", n.get("bounds", ""))
+        if text and len(m) == 4:
+            x1, y1, x2, y2 = map(int, m)
+            nodes.append((text, (x1 + x2) // 2, (y1 + y2) // 2))
+    # il cartello di Android alla prima schermata a tutto schermo copre l'app: si chiude
+    for text, x, y in nodes:
+        if text in ("Got it", "OK, ho capito", "Ho capito"):
+            adb("shell", "input", "tap", str(x), str(y))
+            time.sleep(0.5)
+            return screen()
+    return nodes
+
+
+def wait_text(text, timeout=20, exact=False):
+    end = time.time() + timeout
+    while time.time() < end:
+        for t, x, y in screen():
+            if (t == text) if exact else (text in t):
+                return x, y
+        time.sleep(0.5)
+    raise AssertionError(f"non compare a schermo: {text!r}; visibili: {[t for t, _, _ in screen()][:15]}")
+
+
+def tap_text(text, exact=False):
+    x, y = wait_text(text, exact=exact)
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def import_zip(zip_path):
+    remote = "/sdcard/Download/" + Path(zip_path).name
+    adb("push", str(zip_path), remote)
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file://{remote}", check=False)
+    time.sleep(2)
+    rows = adb("shell", "content", "query", "--uri", "content://media/external/downloads",
+               "--projection", "_id:_display_name")
+    ids = [m.group(1) for m in re.finditer(r"_id=(\d+), _display_name=" + re.escape(Path(zip_path).name), rows)]
+    if not ids:
+        raise AssertionError(f"zip non trovato nei Download del telefono: {rows[:300]}")
+    uri = f"content://media/external/downloads/{ids[-1]}"
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "application/zip", "-d", uri,
+        "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
+    tap_text("Importa", exact=True)
+    wait_text("Libreria importata", timeout=30)
+
+
+def walk_setlist(name, items, songs, shots, problems):
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    while not any(t == name for t, _, _ in screen()):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.7)
+        adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    tap_text(name, exact=True)
+    first = songs[items[0]["song"]]["title"]
+    tap_text(first, exact=True)
+    for i, item in enumerate(items, 1):
+        song = songs[item["song"]]
+        header = f"{i}/{len(items)}  {song['title']}"
+        try:
+            wait_text(header, exact=True, timeout=15)
+            time.sleep(1.2)  # schede e PDF si caricano in background
+            texts = [t for t, _, _ in screen()]
+            bad = [t for t in texts if "non leggibile" in t]
+            if bad:
+                problems.append(f"{name} {i} {song['title']}: {bad}")
+            if song["parts"] and not bad and len(texts) < 6:
+                problems.append(f"{name} {i} {song['title']}: schermo quasi vuoto {texts}")
+            if shots:
+                png = adb("exec-out", "screencap", "-p", binary=True)
+                (shots / f"{name[:12]}-{i:02d}.png".replace("/", "-")).write_bytes(png)
+        except AssertionError as e:
+            problems.append(f"{name} {i} {song['title']}: {e}")
+        # pedale: freccia destra fino al brano dopo (più giri se il brano è lungo)
+        for _ in range(12):
+            if i == len(items):
+                break
+            adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT")
+            time.sleep(0.6)
+            nxt = f"{i + 1}/{len(items)}  {songs[items[i]['song']]['title']}"
+            if any(t == nxt for t, _, _ in screen()):
+                break
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+
+def home():
+    """Torna alla schermata iniziale dell'app."""
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    for _ in range(6):
+        if any(t.startswith("Tab Reader ") for t, _, _ in screen()):
+            return
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.7)
+        adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    wait_text("Tab Reader ")
+
+
+def page_label():
+    return next((t for t, _, _ in screen() if re.fullmatch(r"\d+/\d+", t)), None)
+
+
+def check_extra(library, songs, problems):
+    """Percorsi fuori dalle scalette: ricerca, riapertura, tasti, carattere, rotazione."""
+    first = library["bands"][0]["setlists"][0]
+    song = songs[first["items"][0]["song"]]
+    steps = []
+    try:
+        # ricerca senza accenti per artista (usa la regex \p{Mn} della ricerca)
+        home()
+        tap_text("Tutti i brani")
+        tap_text("Cerca titolo o artista")
+        adb("shell", "input", "text", song["artist"].split()[0].lower())
+        wait_text(song["title"], exact=True)
+        others = [s["title"] for s in songs.values() if s["artist"] != song["artist"]]
+        if any(t in others for t, _, _ in screen()):
+            problems.append("ricerca: compaiono brani di altri artisti")
+        steps.append("ricerca")
+
+        # l'app chiusa e riaperta ritrova la libreria
+        adb("shell", "am", "force-stop", PKG)
+        home()
+        wait_text(first["name"], exact=True)
+        steps.append("riapertura")
+
+        # nel brano: volume giù avanza di una pagina, volume su torna indietro
+        tap_text(first["name"], exact=True)
+        tap_text(song["title"], exact=True)
+        wait_text(f"1/{len(first['items'])}  {song['title']}", exact=True)
+        time.sleep(1)
+        before = page_label()
+        adb("shell", "input", "keyevent", "KEYCODE_VOLUME_DOWN")
+        time.sleep(1)
+        after = page_label()
+        adb("shell", "input", "keyevent", "KEYCODE_VOLUME_UP")
+        time.sleep(1)
+        back = page_label()
+        if before and before.split("/")[1] != "1" and not (after != before and back == before):
+            problems.append(f"tasti volume: pagina {before} poi {after} poi {back}")
+        steps.append(f"volume {before}>{after}>{back}")
+
+        # carattere più grande e di nuovo come prima
+        tap_text("A+", exact=True)
+        tap_text("A−", exact=True)
+        steps.append("A+/A-")
+
+        # orizzontale e di nuovo verticale, il brano resta aperto
+        adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+        adb("shell", "settings", "put", "system", "user_rotation", "1")
+        time.sleep(2)
+        wait_text(song["title"])
+        adb("shell", "settings", "put", "system", "user_rotation", "0")
+        time.sleep(2)
+        wait_text(song["title"])
+        steps.append("rotazione")
+    except AssertionError as e:
+        problems.append(f"percorsi extra dopo {steps}: {e}")
+    finally:
+        adb("shell", "settings", "put", "system", "user_rotation", "0", check=False)
+    return steps
+
+
+def import_with_picker(zip_path, problems):
+    """Import dal pulsante «Importa» e dal selettore di file di Android, come da Drive."""
+    try:
+        home()
+        tap_text("Importa", exact=True)
+        name = Path(zip_path).name
+        end = time.time() + 30
+        while time.time() < end:
+            nodes = screen()
+            hit = [(x, y) for t, x, y in nodes if t == name]
+            if hit:
+                adb("shell", "input", "tap", str(hit[0][0]), str(hit[0][1]))
+                break
+            menu = [(x, y) for t, x, y in nodes if t in ("Show roots", "Mostra radici")]
+            downloads = [(x, y) for t, x, y in nodes if t in ("Downloads", "Download")]
+            if downloads:
+                adb("shell", "input", "tap", str(downloads[0][0]), str(downloads[0][1]))
+            elif menu:
+                adb("shell", "input", "tap", str(menu[0][0]), str(menu[0][1]))
+            time.sleep(1)
+        wait_text("Libreria importata", timeout=30)
+        return True
+    except AssertionError as e:
+        problems.append(f"import dal selettore: {e}")
+        return False
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("apk")
+    p.add_argument("zip")
+    p.add_argument("--shots", type=Path)
+    p.add_argument("--solo-extra", action="store_true", help="salta il giro completo delle scalette")
+    a = p.parse_args(argv)
+    if a.shots:
+        a.shots.mkdir(parents=True, exist_ok=True)
+    library = json.loads(zipfile.ZipFile(a.zip).read("library.json"))
+    songs = {s["id"]: s for s in library["songs"]}
+
+    adb("uninstall", PKG, check=False)
+    adb("install", "-r", a.apk)
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    wait_text("Tab Reader ")
+    import_zip(a.zip)
+
+    problems = []
+    picker = import_with_picker(a.zip, problems)
+    steps = check_extra(library, songs, problems)
+    if a.solo_extra:
+        library["bands"] = []
+    for band in library["bands"]:
+        for setlist in band["setlists"]:
+            items = [i for i in setlist["items"] if i["song"] in songs]
+            if items:
+                walk_setlist(setlist["name"], items, songs, a.shots, problems)
+    crashes = adb("logcat", "-d", "-b", "crash", check=False)
+    if PKG in crashes:
+        problems.append("crash nel logcat:\n" + crashes[-2000:])
+    total = sum(len(s["items"]) for b in library["bands"] for s in b["setlists"])
+    if problems:
+        print(f"Percorsi extra: {', '.join(steps)}")
+        print("PROBLEMI:\n- " + "\n- ".join(problems))
+        return 1
+    print(f"Percorsi extra: import dal selettore {'ok' if picker else 'NO'}, {', '.join(steps)}")
+    print(f"OK: {total} brani aperti in {sum(len(b['setlists']) for b in library['bands'])} scalette, nessun errore")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

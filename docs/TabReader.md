@@ -10,6 +10,19 @@ La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
 
+## Novità della versione 0.1.2
+
+Ritocchi trovati provando la 0.1.1 su un Android vero.
+
+- **Pulsante «◀ Indietro» su una riga sola** anche sui telefoni stretti.
+- **Cambiare la grandezza dei caratteri del telefono non chiude più il brano aperto.**
+- **Ogni versione è provata su un Android vero prima del rilascio**: import dello zip (da
+  «Apri con» e dal pulsante «Importa»), tutte le scalette percorse brano per brano col
+  pedale, ricerca, riapertura dell'app, tasti del volume, carattere più grande e più
+  piccolo, rotazione.
+- **Aggiornamento**: se Android non installa la 0.1.2 sopra la versione che hai, disinstalla
+  quella, installa la 0.1.2 e importa di nuovo lo zip della libreria.
+
 ## Novità della versione 0.1.1
 
 Correzione urgente.

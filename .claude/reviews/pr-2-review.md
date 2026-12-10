@@ -2,7 +2,12 @@
 
 **Reviewed**: 2026-12-10
 **Branch**: hotfix/v0.1.1 → main
-**Decision**: APPROVE (all findings fixed in the PR itself)
+**Decision**: APPROVE
+
+The owner merged PR #2 (commit 42b4ed7, merge 46c2b56) and published release `0.1.1` from
+`main` while this review was still running on the device. The fix it ships was verified on the
+device with the published APK. The MEDIUM findings and the device test came after the merge.
+They are fixed on `release/v0.1.2` (version 0.1.2, versionCode 3).
 
 ## Summary
 
@@ -64,6 +69,7 @@ None.
 | Device, extra flows (file picker import, search, reopen, volume keys, A+/A−, rotation, font scale 1.3) | Pass |
 | `AndroidRegexTest` on the 0.1.0 code | Fail as expected (finds the `ChordPro.kt` regex) |
 | CI on the PR | Pass |
+| Device, published `TabReader-0.1.1.apk` from release `0.1.1` (CI signature) | Pass: 28 songs, both setlists, all extra flows, no crash |
 
 ## Files Reviewed
 

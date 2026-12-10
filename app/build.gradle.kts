@@ -39,9 +39,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // shortcut: niente R8 finché non c'è una prova di avvio dell'APK minificato su un
+            // dispositivo (TODO), per non rischiare serializer tolti a runtime; costa ~7 MB.
+            isMinifyEnabled = false
             val release = signingConfigs.getByName("release")
             if (release.storeFile?.exists() == true) signingConfig = release
         }

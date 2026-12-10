@@ -84,7 +84,7 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
           APK="TabReader-${{ steps.version.outputs.version }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -3
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK"
           ls -l "$APK"
 
       # docs/TabReader.md in HTML con pandoc, poi in PDF con Chrome. Senza la sezione

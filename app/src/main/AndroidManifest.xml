@@ -5,6 +5,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Tab Reader"
+        android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.TabReader">
 

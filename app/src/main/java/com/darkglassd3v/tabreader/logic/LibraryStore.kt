@@ -58,12 +58,14 @@ class LibraryStore(private val baseDir: File) {
                 val entry = try { zip.nextEntry } catch (e: ZipException) { throw LibraryException("Il file non è uno zip valido", e) }
                     ?: break
                 if (++entries > MAX_ENTRIES) throw LibraryException("Lo zip ha troppi file")
-                if (!LibraryJson.isSafeRelativePath(entry.name.trimEnd('/'))) {
+                // gli zip fatti con alcuni strumenti di Windows usano la barra rovesciata come separatore
+                val name = entry.name.replace('\\', '/')
+                if (!LibraryJson.isSafeRelativePath(name.trimEnd('/'))) {
                     throw LibraryException("Lo zip contiene un percorso non valido: ${entry.name}")
                 }
-                val out = File(target, entry.name).canonicalFile
+                val out = File(target, name).canonicalFile
                 if (!out.toPath().startsWith(targetPath)) throw LibraryException("Percorso non valido: ${entry.name}")
-                if (entry.isDirectory) { out.mkdirs(); continue }
+                if (entry.isDirectory || name.endsWith("/")) { out.mkdirs(); continue }
                 out.parentFile?.mkdirs()
                 out.outputStream().use { o ->
                     val buffer = ByteArray(64 * 1024)

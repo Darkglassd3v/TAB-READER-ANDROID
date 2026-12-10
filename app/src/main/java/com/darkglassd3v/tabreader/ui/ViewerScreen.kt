@@ -52,6 +52,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -181,7 +183,9 @@ private fun Header(
     onFont: (Float) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("‹", fontSize = 32.sp, color = Color.White) }
+        TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Torna alla scaletta" }) {
+            Text("‹", fontSize = 32.sp, color = Color.White)
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 "${index + 1}/$count  ${entry.song.title}",
@@ -244,7 +248,7 @@ private fun ChartView(file: File, preferredSp: Float) {
         val available = constraints.maxWidth.toFloat()
         val gapEm = 0.7f
         val style = TextStyle(fontSize = preferredSp.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        val widest = remember(c, preferredSp, available) {
+        val widest = remember(c, preferredSp, available, density) {
             val gap = with(density) { (preferredSp * gapEm).sp.toPx() }
             c.lines.filterIsInstance<ChartLine.Chords>().maxOfOrNull { line ->
                 line.tokens.sumOf { measurer.measure(it, style).size.width } + gap * (line.tokens.size - 1)
@@ -300,8 +304,8 @@ private fun renderPdf(file: File, targetWidth: Int): List<ImageBitmap> =
         PdfRenderer(fd).use { renderer ->
             (0 until renderer.pageCount).map { i ->
                 renderer.openPage(i).use { page ->
-                    // 1,5 volte lo schermo: dopo il ritaglio dei margini il testo resta nitido
-                    val scale = (targetWidth.coerceAtLeast(1) * 1.5f / page.width).coerceIn(0.5f, 4f)
+                    // un po' più dello schermo: dopo il ritaglio dei margini il testo resta nitido
+                    val scale = (targetWidth.coerceAtLeast(1) * 1.25f / page.width).coerceIn(0.5f, 4f)
                     val w = (page.width * scale).toInt()
                     val h = (page.height * scale).toInt()
                     val full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -310,12 +314,12 @@ private fun renderPdf(file: File, targetWidth: Int): List<ImageBitmap> =
                     val pixels = IntArray(w * h)
                     full.getPixels(pixels, 0, w, 0, 0, w, h)
                     val b = MarginCrop.contentBounds(pixels, w, h, pad = w / 50)
-                    val cropped = if (b == null || (b.right - b.left == w && b.bottom - b.top == h)) {
-                        full
-                    } else {
-                        Bitmap.createBitmap(full, b.left, b.top, b.right - b.left, b.bottom - b.top).also { full.recycle() }
-                    }
-                    cropped.asImageBitmap()
+                    val cropped = if (b == null) full else Bitmap.createBitmap(full, b.left, b.top, b.right - b.left, b.bottom - b.top)
+                    // RGB_565: metà memoria, così anche un PDF di molte pagine non esaurisce la RAM
+                    val small = cropped.copy(Bitmap.Config.RGB_565, false)
+                    if (cropped !== full) cropped.recycle()
+                    full.recycle()
+                    small.asImageBitmap()
                 }
             }
         }

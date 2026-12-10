@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -104,12 +105,26 @@ fun TabReaderApp(activity: MainActivity) {
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let(::importFrom)
         }
+        // uno zip arrivato da un'altra app sostituisce la libreria solo dopo una conferma:
+        // qualunque app può aprire Tab Reader con un file
+        var pending by remember { mutableStateOf<Uri?>(null) }
         val incoming = activity.incomingZip.value
         LaunchedEffect(incoming) {
             if (incoming != null) {
                 activity.incomingZip.value = null
-                importFrom(incoming)
+                pending = incoming
             }
+        }
+        pending?.let { uri ->
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                title = { Text("Importare questo file come libreria?") },
+                text = { Text("Sostituisce bande, scalette e brani che ci sono adesso.") },
+                confirmButton = {
+                    TextButton(onClick = { pending = null; importFrom(uri) }) { Text("Importa") }
+                },
+                dismissButton = { TextButton(onClick = { pending = null }) { Text("Annulla") } },
+            )
         }
 
         BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
@@ -131,8 +146,8 @@ fun TabReaderApp(activity: MainActivity) {
             )
             is Screen.Viewer -> {
                 val current = loaded
-                if (current == null) {
-                    stack.removeAt(stack.lastIndex)
+                if (current == null || screen.entries.isEmpty()) {
+                    LaunchedEffect(screen) { stack.remove(screen) }
                 } else {
                     ViewerScreen(activity, current, screen.entries, screen.index, onBack = { stack.removeAt(stack.lastIndex) })
                 }

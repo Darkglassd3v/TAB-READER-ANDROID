@@ -35,7 +35,7 @@ _ONE = rf"{_ROOT}(?:#|b)?(?:-|m(?!aj))?(?:maj|min|dim|aug|sus|add|°|\+|\d)*"
 _CHORD = re.compile(rf"^-?{_ONE}(?:[/-]{_ONE})*-*$", re.IGNORECASE)
 _FILLER = re.compile(r"^(?:\||\|\||/|%|-|\.+|\(?x\d+\)?)$", re.IGNORECASE)
 _NOISE_WORDS = {"CHORDS", "CHORD", "ACCORDI", "SPARTITO", "TAB", "TABS", "BASS", "BASSO"}
-_SETLIST_HINT = re.compile(r"^00|SCALETTA|BRANI", re.IGNORECASE)
+_SETLIST_HINT = re.compile(r"^\s*00|SCALETTA|^\s*BRANI", re.IGNORECASE)
 
 
 def _clean(text):

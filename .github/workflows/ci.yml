@@ -1,13 +1,12 @@
 name: CI
 
-# Ogni pull request verso main e ogni push sui rami di versione: test della logica e
+# Ogni pull request verso main (una sola esecuzione per push) e a mano: test della logica e
 # dell'interfaccia (Robolectric), test dello script di normalizzazione e build della
 # release. Nessun artifact.
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: ["release/**", "hotfix/**"]
+  workflow_dispatch: {}
 
 concurrency:
   group: ci-${{ github.ref }}

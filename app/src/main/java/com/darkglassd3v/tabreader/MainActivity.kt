@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
         window.attributes = window.attributes.apply {
             screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
         }
-        handle(intent)
+        // alla ricreazione l'intent è lo stesso di prima: non va importato di nuovo
+        if (savedInstanceState == null) handle(intent)
         setContent { TabReaderApp(this) }
     }
 

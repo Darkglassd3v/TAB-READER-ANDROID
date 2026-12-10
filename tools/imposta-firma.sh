@@ -27,7 +27,7 @@ fi
 PW="$(grep '^storePassword=' "$PROPS" | cut -d= -f2-)"
 cd "$ROOT"
 cp "$PROPS" keystore.properties   # per le build firmate in locale; è in .gitignore
-base64 -w0 "$KS" | gh secret set TABREADER_KEYSTORE_BASE64
+base64 < "$KS" | tr -d '\n' | gh secret set TABREADER_KEYSTORE_BASE64
 printf '%s' "$PW" | gh secret set TABREADER_STORE_PASSWORD
 printf '%s' "$PW" | gh secret set TABREADER_KEY_PASSWORD
 printf 'tabreader' | gh secret set TABREADER_KEY_ALIAS

@@ -1,0 +1,387 @@
+package com.darkglassd3v.tabreader.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.darkglassd3v.tabreader.MainActivity
+import com.darkglassd3v.tabreader.logic.Chart
+import com.darkglassd3v.tabreader.logic.ChartFit
+import com.darkglassd3v.tabreader.logic.ChartLine
+import com.darkglassd3v.tabreader.logic.ChordPro
+import com.darkglassd3v.tabreader.logic.LoadedLibrary
+import com.darkglassd3v.tabreader.logic.MarginCrop
+import com.darkglassd3v.tabreader.logic.PageTurn
+import com.darkglassd3v.tabreader.logic.PartType
+import com.darkglassd3v.tabreader.logic.SectionKind
+import com.darkglassd3v.tabreader.logic.SetlistEntry
+import com.darkglassd3v.tabreader.logic.Step
+import com.darkglassd3v.tabreader.logic.Turn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private const val PREFS = "viewer"
+private const val FONT_KEY = "chordFontSp"
+private const val DEFAULT_SP = 34f
+private const val MIN_SP = 18f
+private const val MAX_SP = 72f
+private const val TAB_MIN_SP = 11f
+
+/**
+ * Il brano a tutto schermo. Avanti e indietro scorrono di quasi uno schermo (pulsanti in basso,
+ * tocco sulla metà destra o sinistra, pedale bluetooth, tasti del volume); alla fine del brano
+ * «Avanti» passa al brano dopo della scaletta.
+ */
+@Composable
+fun ViewerScreen(
+    activity: MainActivity,
+    loaded: LoadedLibrary,
+    entries: List<SetlistEntry>,
+    startIndex: Int,
+    onBack: () -> Unit,
+) {
+    var index by remember { mutableIntStateOf(startIndex.coerceIn(0, entries.lastIndex)) }
+    val prefs = remember { activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var fontSp by remember { mutableFloatStateOf(prefs.getFloat(FONT_KEY, DEFAULT_SP)) }
+    val entry = entries[index]
+
+    DisposableEffect(Unit) {
+        activity.setStageMode(true)
+        onDispose { activity.setStageMode(false) }
+    }
+
+    key(index) {
+        var partIndex by remember { mutableIntStateOf(0) }
+        val part = entry.song.parts.getOrNull(partIndex)
+        val scroll = key(partIndex) { rememberScrollState() }
+        var viewport by remember { mutableIntStateOf(0) }
+        val scope = rememberCoroutineScope()
+        val hasNext = index < entries.lastIndex
+        val hasPrev = index > 0
+
+        val turn: (Turn) -> Unit = { t ->
+            when (val step = PageTurn.step(t, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev)) {
+                is Step.ScrollTo -> scope.launch { scroll.animateScrollTo(step.px) }
+                Step.NextSong -> index += 1
+                Step.PrevSong -> index -= 1
+                Step.Stay -> Unit
+            }
+        }
+        val currentTurn by rememberUpdatedState(turn)
+        DisposableEffect(Unit) {
+            activity.onTurn = { currentTurn(it) }
+            onDispose { activity.onTurn = null }
+        }
+
+        Column(
+            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
+        ) {
+            Header(entry, index, entries.size, showFont = part?.kind == PartType.CHORDPRO, onBack = onBack) { delta ->
+                fontSp = (fontSp + delta).coerceIn(MIN_SP, MAX_SP)
+                prefs.edit().putFloat(FONT_KEY, fontSp).apply()
+            }
+            if (entry.song.parts.size > 1) {
+                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    entry.song.parts.forEachIndexed { i, p ->
+                        FilterChip(selected = i == partIndex, onClick = { partIndex = i }, label = { Text(p.label, fontSize = 18.sp) })
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .onSizeChanged { viewport = it.height }
+                    .pointerInput(index, partIndex) {
+                        detectTapGestures { offset -> currentTurn(if (offset.x < size.width / 2f) Turn.PREV else Turn.NEXT) }
+                    },
+            ) {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                    when {
+                        part == null -> Message("Questo brano non ha ancora file.")
+                        part.kind == PartType.CHORDPRO -> ChartView(loaded.file(part), fontSp)
+                        else -> PdfPages(loaded.file(part))
+                    }
+                }
+            }
+            val atEnd = scroll.value >= scroll.maxValue
+            val (page, pages) = PageTurn.pageOf(scroll.value, scroll.maxValue, viewport)
+            BottomBar(
+                page = "$page/$pages",
+                prevEnabled = scroll.value > 0 || hasPrev,
+                nextLabel = if (atEnd && hasNext) "▶ ${entries[index + 1].song.title}" else "Avanti ▶",
+                nextEnabled = !atEnd || hasNext,
+                onTurn = currentTurn,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    entry: SetlistEntry,
+    index: Int,
+    count: Int,
+    showFont: Boolean,
+    onBack: () -> Unit,
+    onFont: (Float) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Torna alla scaletta" }) {
+            Text("‹", fontSize = 32.sp, color = Color.White)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${index + 1}/$count  ${entry.song.title}",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val details = listOf(entry.song.artist, entry.note).filter { it.isNotEmpty() }.joinToString("  ·  ")
+            if (details.isNotEmpty()) Text(details, color = Amber, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (showFont) {
+            TextButton(onClick = { onFont(-4f) }) { Text("A−", fontSize = 20.sp, color = Color.White) }
+            TextButton(onClick = { onFont(4f) }) { Text("A+", fontSize = 24.sp, color = Color.White) }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(page: String, prevEnabled: Boolean, nextLabel: String, nextEnabled: Boolean, onTurn: (Turn) -> Unit) {
+    val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White)
+    Row(
+        Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Button(onClick = { onTurn(Turn.PREV) }, enabled = prevEnabled, colors = colors, modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Text("◀ Indietro", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(page, Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
+        Button(
+            onClick = { onTurn(Turn.NEXT) },
+            enabled = nextEnabled,
+            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color.Black),
+            modifier = Modifier.weight(1.4f).fillMaxHeight(),
+        ) {
+            Text(nextLabel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Message(text: String) {
+    Text(text, Modifier.padding(24.dp), color = Color.White, fontSize = 20.sp)
+}
+
+/** Scheda accordi: la riga più lunga sta in una riga sola finché il testo resta leggibile. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChartView(file: File, preferredSp: Float) {
+    val chart by produceState<Result<Chart>?>(null, file) {
+        value = withContext(Dispatchers.IO) { runCatching { ChordPro.parse(file.readText()) } }
+    }
+    val result = chart ?: return
+    val c = result.getOrElse { return Message("Scheda non leggibile: ${it.message}") }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val available = constraints.maxWidth.toFloat()
+        val gapEm = 0.7f
+        val style = TextStyle(fontSize = preferredSp.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        val widest = remember(c, preferredSp, available, density) {
+            val gap = with(density) { (preferredSp * gapEm).sp.toPx() }
+            c.lines.filterIsInstance<ChartLine.Chords>().maxOfOrNull { line ->
+                line.tokens.sumOf { measurer.measure(it, style).size.width } + gap * (line.tokens.size - 1)
+            } ?: 0f
+        }
+        val sp = ChartFit.fontSize(preferredSp, widest, available, MIN_SP)
+        val gapDp = with(density) { (sp * gapEm).sp.toDp() }
+        // tablature: carattere a larghezza fissa, grande quanto basta perché la riga più lunga
+        // stia nello schermo; sotto TAB_MIN_SP si scorre di lato invece di rimpicciolire ancora
+        val tabStyle = TextStyle(fontSize = (sp * 0.6f).sp, fontFamily = FontFamily.Monospace, color = Color.White)
+        val widestTab = remember(c, sp, density) {
+            c.lines.filterIsInstance<ChartLine.Tab>().maxOfOrNull { measurer.measure(it.text, tabStyle).size.width }?.toFloat() ?: 0f
+        }
+        val tabSp = ChartFit.fontSize(sp * 0.6f, widestTab, available, TAB_MIN_SP)
+        Column {
+            groupTabs(c.lines).forEach { block ->
+                when (block) {
+                    is List<*> -> Column(Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState())) {
+                        block.filterIsInstance<ChartLine.Tab>().forEach {
+                            Text(it.text, style = tabStyle.copy(fontSize = tabSp.sp), softWrap = false, maxLines = 1)
+                        }
+                    }
+                    is ChartLine.Section -> SectionLabel(block.text, sp)
+                    is ChartLine.Chords -> FlowRow(horizontalArrangement = Arrangement.spacedBy(gapDp)) {
+                        block.tokens.forEach { Text(it, style = style.copy(fontSize = sp.sp)) }
+                    }
+                    is ChartLine.Lyrics -> Text(block.text, color = Color(0xFFE0E0E0), fontSize = (sp * 0.75f).sp)
+                    ChartLine.Blank -> Spacer(Modifier.height((sp * 0.5f).dp))
+                }
+            }
+            Spacer(Modifier.height(64.dp))
+        }
+    }
+}
+
+/** Colore per tipo di parte: lo stesso in tutti i brani, così si riconosce con la coda dell'occhio. */
+private fun sectionColor(kind: SectionKind): Color? = when (kind) {
+    SectionKind.INTRO -> Color(0xFF4DD0E1)
+    SectionKind.VERSE -> Color(0xFF81C784)
+    SectionKind.PRE_CHORUS -> Color(0xFFDCE775)
+    SectionKind.CHORUS -> Color(0xFFFFC107)
+    SectionKind.BRIDGE -> Color(0xFFCE93D8)
+    SectionKind.RIFF -> Color(0xFFFF8A65)
+    SectionKind.SOLO -> Color(0xFFF06292)
+    SectionKind.BREAK -> Color(0xFF64B5F6)
+    SectionKind.ENDING -> Color(0xFFE0E0E0)
+    SectionKind.OTHER -> null
+}
+
+/** Parti del brano come etichette colorate con il testo nero; le note restano testo grigio. */
+@Composable
+private fun SectionLabel(text: String, sp: Float) {
+    val color = sectionColor(SectionKind.of(text))
+    if (color == null) {
+        Text(text, Modifier.padding(top = (sp * 0.4f).dp), color = Color(0xFFBDBDBD), fontSize = (sp * 0.6f).sp)
+        return
+    }
+    Text(
+        text.uppercase(),
+        Modifier
+            .padding(top = (sp * 0.5f).dp, bottom = (sp * 0.15f).dp)
+            .background(color, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        color = Color.Black,
+        fontSize = (sp * 0.7f).sp,
+        fontWeight = FontWeight.Black,
+    )
+}
+
+/** Le righe di tablatura di fila diventano un blocco solo, che scorre di lato tutto insieme. */
+private fun groupTabs(lines: List<ChartLine>): List<Any> {
+    val out = mutableListOf<Any>()
+    lines.forEach { line ->
+        val last = out.lastOrNull()
+        if (line is ChartLine.Tab && last is MutableList<*>) {
+            @Suppress("UNCHECKED_CAST")
+            (last as MutableList<ChartLine>).add(line)
+        } else {
+            out += if (line is ChartLine.Tab) mutableListOf<ChartLine>(line) else line
+        }
+    }
+    return out
+}
+
+/** Pagine del PDF larghe quanto lo schermo, con i margini bianchi tolti. */
+@Composable
+private fun PdfPages(file: File) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
+        val pages by produceState<Result<List<ImageBitmap>>?>(null, file, width) {
+            value = withContext(Dispatchers.IO) { runCatching { renderPdf(file, width) } }
+        }
+        val result = pages
+        when {
+            result == null -> Message("Apro il PDF…")
+            result.isFailure -> Message("PDF non leggibile: ${result.exceptionOrNull()?.message}")
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                result.getOrDefault(emptyList()).forEach {
+                    Image(it, contentDescription = null, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                }
+                Spacer(Modifier.height(64.dp))
+            }
+        }
+    }
+}
+
+private fun renderPdf(file: File, targetWidth: Int): List<ImageBitmap> =
+    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+        PdfRenderer(fd).use { renderer ->
+            (0 until renderer.pageCount).map { i ->
+                renderer.openPage(i).use { page ->
+                    // un po' più dello schermo: dopo il ritaglio dei margini il testo resta nitido
+                    val scale = (targetWidth.coerceAtLeast(1) * 1.25f / page.width).coerceIn(0.5f, 4f)
+                    val w = (page.width * scale).toInt()
+                    val h = (page.height * scale).toInt()
+                    val full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    full.eraseColor(AndroidColor.WHITE)
+                    page.render(full, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val pixels = IntArray(w * h)
+                    full.getPixels(pixels, 0, w, 0, 0, w, h)
+                    val b = MarginCrop.contentBounds(pixels, w, h, pad = w / 50)
+                    val cropped = if (b == null) full else Bitmap.createBitmap(full, b.left, b.top, b.right - b.left, b.bottom - b.top)
+                    // RGB_565: metà memoria, così anche un PDF di molte pagine non esaurisce la RAM
+                    val small = cropped.copy(Bitmap.Config.RGB_565, false)
+                    if (cropped !== full) cropped.recycle()
+                    full.recycle()
+                    small.asImageBitmap()
+                }
+            }
+        }
+    }

@@ -27,9 +27,26 @@ data class Chart(val title: String, val artist: String, val lines: List<ChartLin
  * disegnare sopra le sillabe quando serviranno schede con accordi e testo sulla stessa riga.
  */
 object ChordPro {
-    private val directive = Regex("""^\{\s*([A-Za-z_]+)\s*(?::\s*(.*?))?\s*}$""")
-    private val chordToken = Regex("""^\[([^\[\]]+)]$""")
+    // Niente regex con { } [ ]: il motore ICU di Android rifiuta la } e la ] non escapate che
+    // la JVM accetta (0.1.0: ogni scheda «non leggibile» sul telefono, test verdi sul PC).
+    private val name = Regex("[A-Za-z_]+")
     private val spaces = Regex("\\s+")
+
+    /** {nome: valore} diventa nome to valore; null se la riga non è una direttiva. */
+    private fun directive(line: String): Pair<String, String>? {
+        if (line.length < 2 || !line.startsWith("{") || !line.endsWith("}")) return null
+        val inner = line.substring(1, line.length - 1)
+        val key = inner.substringBefore(':').trim()
+        if (!name.matches(key)) return null
+        return key.lowercase() to inner.substringAfter(':', "").trim()
+    }
+
+    /** [RE-] diventa RE-; null se la parola non è un accordo fra quadre. */
+    private fun chord(token: String): String? {
+        if (token.length < 3 || !token.startsWith("[") || !token.endsWith("]")) return null
+        val inner = token.substring(1, token.length - 1)
+        return inner.takeIf { '[' !in it && ']' !in it }
+    }
 
     fun parse(text: String): Chart {
         var title = ""
@@ -41,11 +58,11 @@ object ChordPro {
         }
         text.replace("\r\n", "\n").split('\n').forEach { raw ->
             val line = raw.trim()
-            val d = directive.matchEntire(line)
+            val d = directive(line)
             when {
                 d != null -> {
-                    val value = d.groupValues[2]
-                    when (d.groupValues[1].lowercase()) {
+                    val value = d.second
+                    when (d.first) {
                         "title", "t" -> title = value
                         "artist", "subtitle", "st" -> artist = value
                         "comment", "c", "ci", "cb", "comment_italic", "comment_box" -> lines += ChartLine.Section(value)
@@ -58,7 +75,7 @@ object ChordPro {
                 line.startsWith("#") -> Unit
                 else -> {
                     val tokens = line.split(spaces)
-                    val chords = tokens.map { chordToken.matchEntire(it)?.groupValues?.get(1) }
+                    val chords = tokens.map(::chord)
                     lines += if (chords.all { it != null }) ChartLine.Chords(chords.filterNotNull()) else ChartLine.Lyrics(line)
                 }
             }

@@ -10,6 +10,17 @@ La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
 
+## Novità della versione 0.1.1
+
+Correzione urgente.
+
+- **Schede accordi di nuovo leggibili sul telefono**: nella 0.1.0 ogni scheda mostrava
+  «Scheda non leggibile» perché Android non accettava un'espressione usata per leggere le
+  righe `{…}` delle schede. Ora le schede si leggono senza quell'espressione e un test
+  controlla che il problema non torni.
+- **Aggiornamento**: se Android non installa la 0.1.1 sopra la 0.1.0, disinstalla la 0.1.0,
+  installa la 0.1.1 e importa di nuovo lo zip della libreria.
+
 ## Novità della versione 0.1.0
 
 Prima versione, pronta per l'uso dal vivo.

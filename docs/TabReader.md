@@ -18,6 +18,11 @@ Correzione urgente.
   «Scheda non leggibile» perché Android non accettava un'espressione usata per leggere le
   righe `{…}` delle schede. Ora le schede si leggono senza quell'espressione e un test
   controlla che il problema non torni.
+- **Provata su un Android vero prima del rilascio**: import dello zip (da «Apri con» e dal
+  pulsante «Importa»), tutte le scalette percorse brano per brano col pedale, ricerca,
+  riapertura dell'app, tasti del volume, carattere più grande e più piccolo, rotazione.
+- **Pulsante «◀ Indietro» su una riga sola** anche sui telefoni stretti.
+- **Cambiare la grandezza dei caratteri del telefono non chiude più il brano aperto.**
 - **Aggiornamento**: se Android non installa la 0.1.1 sopra la 0.1.0, disinstalla la 0.1.0,
   installa la 0.1.1 e importa di nuovo lo zip della libreria.
 

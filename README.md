@@ -12,6 +12,10 @@ esempio basso e spartito.
   file `TabReader-<versione>.apk`. La guida completa, con installazione, preparazione della
   libreria e uso sul palco, è il PDF `TabReader-<versione>.pdf` accanto all'APK.
 - **Preparare la libreria**: `python3 tools/normalize.py --band NOME cartella-dei-file-grezzi`
+- **Provare l'app su un Android vero** (telefono collegato con il debug USB o emulatore), prima
+  di ogni rilascio: `python3 tools/prova_telefono.py TabReader-X.Y.Z.apk dist/libreria-….zip`.
+  Importa lo zip, apre ogni brano di ogni scaletta col tasto del pedale e controlla ricerca,
+  riapertura, tasti del volume e rotazione; esce con errore se qualcosa non va.
   produce lo zip da importare nell'app. Il materiale delle band non va in questo
   repository, che è pubblico: `files/` e `dist/` sono in `.gitignore`.
 

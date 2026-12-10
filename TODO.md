@@ -4,7 +4,7 @@
 
 ## Prossime versioni
 
-- **Chiave di firma stabile, prima di rilasciare la 0.1.2.** Oggi ogni release è firmata con
+- **Chiave di firma stabile.** Oggi ogni release è firmata con
   una chiave generata nella CI, diversa ogni volta: Android non installa la nuova versione
   sopra la vecchia e bisogna disinstallare e importare di nuovo lo zip. Il proprietario del
   repository esegue una volta `tools/imposta-firma.sh` (crea la chiave e i quattro secret

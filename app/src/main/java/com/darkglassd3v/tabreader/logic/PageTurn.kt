@@ -6,6 +6,9 @@ import kotlin.math.roundToInt
 
 enum class Turn { NEXT, PREV }
 
+/** Pressione breve: gira pagina. Tenuta (o doppia del pedale a fine brano): cambia brano. */
+enum class Press { TAP, HOLD }
+
 sealed interface Step {
     data class ScrollTo(val px: Int) : Step
     data object NextSong : Step
@@ -27,20 +30,22 @@ object PageTurn {
         else -> null
     }
 
-    fun step(turn: Turn, scroll: Int, max: Int, viewport: Int, hasNext: Boolean, hasPrev: Boolean): Step {
+    /**
+     * La pressione breve gira solo le pagine e non cambia mai brano: a fine brano resta ferma.
+     * Il brano cambia solo tenendo premuto, in qualsiasi punto del brano.
+     */
+    fun step(turn: Turn, press: Press, scroll: Int, max: Int, viewport: Int, hasNext: Boolean, hasPrev: Boolean): Step {
+        if (press == Press.HOLD) {
+            return when (turn) {
+                Turn.NEXT -> if (hasNext) Step.NextSong else Step.Stay
+                Turn.PREV -> if (hasPrev) Step.PrevSong else Step.Stay
+            }
+        }
         if (!measured(max, viewport)) return Step.Stay
         val page = (viewport * PAGE).roundToInt().coerceAtLeast(1)
         return when (turn) {
-            Turn.NEXT -> when {
-                scroll < max -> Step.ScrollTo(minOf(max, scroll + page))
-                hasNext -> Step.NextSong
-                else -> Step.Stay
-            }
-            Turn.PREV -> when {
-                scroll > 0 -> Step.ScrollTo(maxOf(0, scroll - page))
-                hasPrev -> Step.PrevSong
-                else -> Step.Stay
-            }
+            Turn.NEXT -> if (scroll < max) Step.ScrollTo(minOf(max, scroll + page)) else Step.Stay
+            Turn.PREV -> if (scroll > 0) Step.ScrollTo(maxOf(0, scroll - page)) else Step.Stay
         }
     }
 

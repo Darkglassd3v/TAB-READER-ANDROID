@@ -14,7 +14,10 @@ import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.darkglassd3v.tabreader.logic.KeyPresses
 import com.darkglassd3v.tabreader.logic.PageTurn
+import com.darkglassd3v.tabreader.logic.Press
+import com.darkglassd3v.tabreader.logic.Step
 import com.darkglassd3v.tabreader.logic.Turn
 import com.darkglassd3v.tabreader.ui.TabReaderApp
 
@@ -24,7 +27,8 @@ class MainActivity : ComponentActivity() {
     val incomingZip = mutableStateOf<Uri?>(null)
 
     /** Chi gira pagina quando arriva un tasto del pedale o del volume: solo il visore aperto. */
-    var onTurn: ((Turn) -> Unit)? = null
+    var onTurn: ((Turn, Press) -> Step)? = null
+    private val keys = KeyPresses()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,8 +62,13 @@ class MainActivity : ComponentActivity() {
         val handler = onTurn
         val turn = PageTurn.forKey(event.keyCode)
         if (handler != null && turn != null) {
-            // un giro per pressione: la ripetizione del tasto tenuto giù non salta pagine
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) handler(turn)
+            // pagina al rilascio del tasto; tenuto giù, o due pressioni a fine brano, cambia brano
+            val press = when (event.action) {
+                KeyEvent.ACTION_DOWN -> keys.down(turn, event.repeatCount)
+                KeyEvent.ACTION_UP -> keys.up(turn, event.eventTime)
+                else -> null
+            }
+            if (press != null) keys.stepped(turn, handler(turn, press), event.eventTime)
             return true
         }
         return super.dispatchKeyEvent(event)

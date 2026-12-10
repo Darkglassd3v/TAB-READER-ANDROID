@@ -5,16 +5,18 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,16 +28,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -48,13 +50,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -74,14 +80,15 @@ import com.darkglassd3v.tabreader.logic.LoadedLibrary
 import com.darkglassd3v.tabreader.logic.MarginCrop
 import com.darkglassd3v.tabreader.logic.PageTurn
 import com.darkglassd3v.tabreader.logic.PartType
+import com.darkglassd3v.tabreader.logic.Press
 import com.darkglassd3v.tabreader.logic.SectionKind
 import com.darkglassd3v.tabreader.logic.SetlistEntry
 import com.darkglassd3v.tabreader.logic.Step
 import com.darkglassd3v.tabreader.logic.Turn
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private const val PREFS = "viewer"
 private const val FONT_KEY = "chordFontSp"
@@ -119,20 +126,25 @@ fun ViewerScreen(
         val scroll = key(partIndex) { rememberScrollState() }
         var viewport by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
+        val haptic = LocalHapticFeedback.current
         val hasNext = index < entries.lastIndex
         val hasPrev = index > 0
 
-        val turn: (Turn) -> Unit = { t ->
-            when (val step = PageTurn.step(t, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev)) {
-                is Step.ScrollTo -> scope.launch { scroll.animateScrollTo(step.px) }
-                Step.NextSong -> index += 1
-                Step.PrevSong -> index -= 1
-                Step.Stay -> Unit
+        val turn: (Turn, Press) -> Step = { t, press ->
+            PageTurn.step(t, press, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev).also { step ->
+                when (step) {
+                    is Step.ScrollTo -> scope.launch { scroll.animateScrollTo(step.px) }
+                    Step.NextSong -> index += 1
+                    Step.PrevSong -> index -= 1
+                    Step.Stay -> Unit
+                }
+                // il telefono vibra quando cambia brano: si sente anche senza guardare
+                if (step == Step.NextSong || step == Step.PrevSong) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             }
         }
         val currentTurn by rememberUpdatedState(turn)
         DisposableEffect(Unit) {
-            activity.onTurn = { currentTurn(it) }
+            activity.onTurn = { t, press -> currentTurn(t, press) }
             onDispose { activity.onTurn = null }
         }
 
@@ -156,7 +168,11 @@ fun ViewerScreen(
                     .fillMaxWidth()
                     .onSizeChanged { viewport = it.height }
                     .pointerInput(index, partIndex) {
-                        detectTapGestures { offset -> currentTurn(if (offset.x < size.width / 2f) Turn.PREV else Turn.NEXT) }
+                        fun side(x: Float) = if (x < size.width / 2f) Turn.PREV else Turn.NEXT
+                        detectTapGestures(
+                            onTap = { currentTurn(side(it.x), Press.TAP) },
+                            onLongPress = { currentTurn(side(it.x), Press.HOLD) },
+                        )
                     },
             ) {
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -172,7 +188,7 @@ fun ViewerScreen(
             BottomBar(
                 page = "$page/$pages",
                 prevEnabled = scroll.value > 0 || hasPrev,
-                nextLabel = if (atEnd && hasNext) "▶ ${entries[index + 1].song.title}" else "Avanti ▶",
+                nextSong = if (atEnd && hasNext) entries[index + 1].song.title else null,
                 nextEnabled = !atEnd || hasNext,
                 onTurn = currentTurn,
             )
@@ -212,35 +228,65 @@ private fun Header(
     }
 }
 
+/**
+ * Pulsanti grandi in basso. Premere gira pagina; tenere premuto cambia brano. A fine brano
+ * «Avanti» dice qual è il prossimo e che per andarci va tenuto premuto.
+ */
 @Composable
-private fun BottomBar(page: String, prevEnabled: Boolean, nextLabel: String, nextEnabled: Boolean, onTurn: (Turn) -> Unit) {
-    val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White)
+private fun BottomBar(page: String, prevEnabled: Boolean, nextSong: String?, nextEnabled: Boolean, onTurn: (Turn, Press) -> Step) {
     Row(
         Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // margini interni piccoli: con quelli standard «◀ Indietro» andava a capo; se lo spazio
-        // non basta (telefono piccolo, caratteri di sistema grandi) va a capo, non si taglia
-        Button(
-            onClick = { onTurn(Turn.PREV) },
-            enabled = prevEnabled,
-            colors = colors,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        ) {
+        StageButton(Turn.PREV, prevEnabled, Color(0xFF2A2A2A), Color.White, "Brano prima", Modifier.weight(1f), onTurn) {
+            // se lo spazio non basta (telefono piccolo, caratteri di sistema grandi) va a capo, non si taglia
             Text("◀ Indietro", fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
         Text(page, Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
-        Button(
-            onClick = { onTurn(Turn.NEXT) },
-            enabled = nextEnabled,
-            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color.Black),
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.weight(1.4f).fillMaxHeight(),
-        ) {
-            Text(nextLabel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        StageButton(Turn.NEXT, nextEnabled, Amber, Color.Black, "Brano dopo", Modifier.weight(1.4f), onTurn) {
+            if (nextSong == null) {
+                Text("Avanti ▶", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("tieni premuto", fontSize = 14.sp, maxLines = 1)
+                    Text("▶ $nextSong", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
+    }
+}
+
+/** Pulsante da palco: tocco breve e tocco lungo, con la descrizione di tutti e due per TalkBack. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StageButton(
+    turn: Turn,
+    enabled: Boolean,
+    background: Color,
+    content: Color,
+    holdLabel: String,
+    modifier: Modifier,
+    onTurn: (Turn, Press) -> Step,
+    label: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(50))
+            .background(if (enabled) background else Color(0xFF1C1C1C))
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = if (turn == Turn.NEXT) "Pagina dopo" else "Pagina prima",
+                onLongClickLabel = holdLabel,
+                onLongClick = { onTurn(turn, Press.HOLD) },
+                onClick = { onTurn(turn, Press.TAP) },
+            )
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (enabled) content else Color.Gray) { label() }
     }
 }
 

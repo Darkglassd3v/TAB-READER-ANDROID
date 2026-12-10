@@ -1,0 +1,20 @@
+# Gradle e build
+.gradle/
+build/
+**/build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Firma della release: mai nel repository (pubblico)
+*.jks
+*.keystore
+keystore.properties
+
+# Materiale della band: privato, non va nel repository pubblico né nell'APK
+files/
+dist/
+__pycache__/

@@ -56,6 +56,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // Robolectric: le prove dell'interfaccia girano sulla JVM, senza telefono né emulatore
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -70,4 +72,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

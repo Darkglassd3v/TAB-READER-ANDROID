@@ -61,4 +61,13 @@ class PageTurnTest {
         assertEquals(2 to 4, PageTurn.pageOf(scroll = 850, max = 2550, viewport = 1000))
         assertEquals(4 to 4, PageTurn.pageOf(scroll = 2550, max = 2550, viewport = 1000))
     }
+
+    @Test
+    fun `prima che lo schermo sia misurato la pagina e 1 di 1 e il giro non fa niente`() {
+        // ScrollState.maxValue vale Int.MAX_VALUE finché il contenuto non è stato misurato
+        assertEquals(1 to 1, PageTurn.pageOf(scroll = 0, max = Int.MAX_VALUE, viewport = 1000))
+        assertEquals(1 to 1, PageTurn.pageOf(scroll = 0, max = 2000, viewport = 0))
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, scroll = 0, max = Int.MAX_VALUE, viewport = 1000, hasNext = true, hasPrev = false))
+        assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, scroll = 0, max = 2000, viewport = 0, hasNext = true, hasPrev = false))
+    }
 }

@@ -11,6 +11,6 @@
 - Trasposizione degli accordi (notazione italiana e inglese) per brano.
 - Scorrimento automatico a velocità regolabile per i brani lunghi.
 - Zoom con due dita sui PDF.
-- Accordi sopra le sillabe per le schede ChordPro con il testo cantato (oggi le forme
+- Accordi sopra le sillabe per le schede ChordPro con accordi e testo sulla stessa riga (oggi le forme
   `[Am]parola` restano nel testo così come sono).
 - Prova di avvio dell'APK firmato su un emulatore nella CI di release, poi R8 (minify) acceso.

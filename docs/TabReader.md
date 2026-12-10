@@ -25,6 +25,11 @@ Prima versione, pronta per l'uso dal vivo.
   dello schermo, pedali bluetooth (frecce, PagSu e PagGiù, spazio, invio) e tasti del
   volume. Ogni giro scorre di quasi uno schermo e lascia visibile l'ultima riga come
   riferimento. Alla fine del brano il pulsante mostra il titolo del brano successivo.
+- **Testo cantato e tablature**: nelle schede il testo cantato è in bianco normale sotto gli
+  accordi, le tablature (righe come `G|--3--|`) a caratteri di larghezza fissa e allineate;
+  se una tablatura è più larga dello schermo si scorre di lato, o si gira il telefono.
+- **Più versioni dello stesso brano**: se per un brano ci sono più schede, la più recente è
+  «Accordi» e le altre «Accordi (vecchia)»; le schede con il solo titolo sono saltate.
 - **PDF**: parti in PDF (basso, spartito) con i margini bianchi tolti, così note e accordi
   sono più grandi; si sceglie la parte con i pulsanti sotto il titolo.
 - **Import della libreria**: da «Importa» nell'app, oppure aprendo o condividendo lo zip
@@ -61,7 +66,9 @@ La cartella dei file grezzi di una band contiene:
   brani nell'ordine in cui si suonano, scritti come `TITOLO (ARTISTA) NOTA`, per esempio
   `ROLLING IN THE DEEP (ADELE) NO SEQUENZE`;
 - una scheda **accordi** in Word (`.docx`) per brano; le righe di accordi restano accordi,
-  le altre (INTRO, STROFA, RIT, note per gli strumenti) diventano titoli di sezione;
+  le righe come `G|--3--|` diventano tablature, i nomi delle parti (INTRO, STROFA, RIT…) e le
+  note brevi diventano titoli di sezione, le frasi lunghe in minuscolo testo cantato; se per
+  un brano ci sono più schede, la più recente (data del file) viene per prima;
 - i **PDF** in più: un nome che inizia con `BASS` o `BASSO` diventa la parte «Basso»,
   uno che contiene `SPARTITO` diventa «Spartito», gli altri «PDF»; il PDF va al brano con
   il titolo più somigliante;

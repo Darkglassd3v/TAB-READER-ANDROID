@@ -33,8 +33,8 @@ class StageSmokeTest {
     private fun installLibrary() {
         val root = File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "library")
         File(root, "songs").mkdirs()
-        File(root, "songs/a.cho").writeText("{title: PRIMO}\n{comment: INTRO}\nRE- FA SIb DO\n")
-        File(root, "songs/b.cho").writeText("{title: SECONDO}\nDO MI- LA- FA\n")
+        File(root, "songs/a.cho").writeText("{title: PRIMO}\n{comment: INTRO}\n[RE-] [FA] [SIb] [DO]\n")
+        File(root, "songs/b.cho").writeText("{title: SECONDO}\n[DO] [MI-] [LA-] [FA]\n")
         File(root, "library.json").writeText(
             """{"format": 1, "songs": [
                  {"id": "a", "title": "PRIMO", "artist": "FRASSETTO", "parts": [{"label": "Accordi", "type": "chordpro", "file": "songs/a.cho"}]},

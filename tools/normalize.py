@@ -34,6 +34,13 @@ _ONE = rf"{_ROOT}(?:#|b)?(?:-|m(?!aj))?(?:maj|min|dim|aug|sus|add|°|\+|\d)*"
 # accordo con eventuali bassi o passaggi (SOL/SOL4/SOL) e trattini di tenuta (SOL----)
 _CHORD = re.compile(rf"^-?{_ONE}(?:[/-]{_ONE})*-*$", re.IGNORECASE)
 _FILLER = re.compile(r"^(?:\||\|\||/|%|-|\.+|\(?x\d+\)?)$", re.IGNORECASE)
+# riga di tablatura: nome della corda e poi solo tratti, tasti e simboli di tecnica
+_TAB = re.compile(r"^[A-Ga-g][#b]?\s*\|[-0-9~hpbrsxX/\\|().^* ]*-[-0-9~hpbrsxX/\\|().^* ]*$")
+_SECTION_WORDS = re.compile(
+    r"^\(?\s*(INTRO|STROFA|RIT|RITORNELLO|BRIDGE|PONTE|BREAK|SOLO|ASSOLO|FINALE|OUTRO|CODA|RIFF|"
+    r"VERSE|CHORUS|PRE|PRERIT|SPECIAL|INTERLUDIO|INTERMEZZO|STOP|FINE)\b",
+    re.IGNORECASE,
+)
 _NOISE_WORDS = {"CHORDS", "CHORD", "ACCORDI", "SPARTITO", "TAB", "TABS", "BASS", "BASSO"}
 _SETLIST_HINT = re.compile(r"^\s*00|SCALETTA|^\s*BRANI", re.IGNORECASE)
 
@@ -51,6 +58,29 @@ def is_chord_line(line):
     return chords > 0 and chords * 2 >= len(words)
 
 
+def is_tab_line(line):
+    return bool(_TAB.match(line.strip()))
+
+
+def is_section(line):
+    """Nome di una parte o nota breve; le frasi lunghe in minuscolo sono testo cantato."""
+    line = _clean(line)
+    words = line.split()
+    title_case = all(w[0].isupper() for w in words if w[0].isalpha())
+    return (bool(_SECTION_WORDS.match(line)) or len(words) <= 3 or line.startswith("(")
+            or line == line.upper() or title_case)
+
+
+def has_chart(title, paragraphs):
+    """Una scheda con il solo titolo (o niente) non è una scheda."""
+    body = paragraphs[1:] if paragraphs and _same_title(paragraphs[0], title) else paragraphs
+    return bool(body)
+
+
+def _same_title(line, title):
+    return difflib.SequenceMatcher(None, _key(line), _key(title)).ratio() >= 0.8
+
+
 def docx_paragraphs(path):
     """Testo dei paragrafi non vuoti di un .docx; le tabulazioni diventano spazi."""
     with zipfile.ZipFile(path) as z:
@@ -63,7 +93,8 @@ def docx_paragraphs(path):
                 parts.append(node.text or "")
             elif node.tag in (f"{W}tab", f"{W}br", f"{W}cr"):
                 parts.append(" ")
-        text = _clean("".join(parts))
+        raw = "".join(parts)
+        text = raw.strip() if is_tab_line(raw) else _clean(raw)
         if text:
             out.append(text)
     return out
@@ -111,11 +142,26 @@ def to_chordpro(title, artist, paragraphs):
     if artist:
         lines.append(f"{{artist: {artist}}}")
     body = list(paragraphs)
-    if body and difflib.SequenceMatcher(None, _key(body[0]), _key(title)).ratio() >= 0.8:
+    if body and _same_title(body[0], title):
         body = body[1:]
+    in_tab = False
     for p in body:
+        tab = is_tab_line(p)
+        if tab != in_tab:
+            lines.append("{start_of_tab}" if tab else "{end_of_tab}")
+            in_tab = tab
+        if tab:
+            lines.append(p.strip())
+            continue
         p = _clean(p)
-        lines.append(p if is_chord_line(p) else f"{{comment: {p}}}")
+        if is_chord_line(p):
+            lines.append(" ".join(f"[{t}]" for t in p.split()))
+        elif is_section(p):
+            lines.append(f"{{comment: {p}}}")
+        else:
+            lines.append(p)
+    if in_tab:
+        lines.append("{end_of_tab}")
     return "\n".join(lines) + "\n"
 
 
@@ -144,11 +190,18 @@ class _Band:
         self.songs[sid] = {"id": sid, "title": title, "artist": artist, "parts": []}
         return self.songs[sid]
 
-    def _add_docx(self, song, path):
-        rel = f"songs/{song['id']}.cho"
-        text = to_chordpro(song["title"], song["artist"], docx_paragraphs(path))
-        (self.out / rel).write_text(text, encoding="utf-8")
-        song["parts"].insert(0, {"label": "Accordi", "type": "chordpro", "file": rel})
+    def _add_docx_versions(self, song, paths):
+        """Schede accordi di un brano, la più recente per prima; quelle con il solo titolo sono saltate."""
+        for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
+            paragraphs = docx_paragraphs(path)
+            if not has_chart(song["title"], paragraphs):
+                print(f"  {self.name}: «{path.name}» ha solo il titolo, saltata", file=sys.stderr)
+                continue
+            n = sum(1 for p in song["parts"] if p["type"] == "chordpro")
+            rel = f"songs/{song['id']}.cho" if n == 0 else f"songs/{song['id']}-{n + 1}.cho"
+            (self.out / rel).write_text(to_chordpro(song["title"], song["artist"], paragraphs), encoding="utf-8")
+            label = "Accordi" if n == 0 else "Accordi (vecchia)"
+            song["parts"].append({"label": label, "type": "chordpro", "file": rel})
 
     def _add_pdf(self, song, path):
         label = pdf_label(path.name)
@@ -160,25 +213,31 @@ class _Band:
         song["parts"].append({"label": label, "type": "pdf", "file": rel})
 
     def _songs_from(self, folder, order=()):
-        """Brani di una cartella: prima quelli elencati in order (titolo, artista, nota), poi gli altri."""
+        """Brani di una cartella: prima quelli elencati in order (titolo, artista, nota), poi gli altri.
+        Più file per lo stesso brano diventano più versioni della sua scheda."""
         docx = sorted(p.name for p in folder.glob("*.docx") if not _SETLIST_HINT.search(p.name))
         pdfs = sorted(p.name for p in folder.glob("*.pdf"))
-        items, by_file, free = [], {}, list(docx)
+        items, listed, docs, free = [], {}, {}, list(docx)
         for title, artist, note in order:
             song = self._new_song(title, artist)
             items.append({"song": song["id"], "note": note})
+            listed.setdefault(title, song)
             f = best_match(title, free)
             if f:
                 free.remove(f)
-                by_file[f] = song
-                self._add_docx(song, folder / f)
-        extra = []
+                docs.setdefault(song["id"], []).append(f)
+        extra = {}
         for f in free:
-            song = self._new_song(_title_from_file(f), "")
-            by_file[f] = song
-            self._add_docx(song, folder / f)
-            extra.append(song)
-        candidates = {s["title"]: s for s in [self.songs[i["song"]] for i in items] + list(by_file.values())}
+            match = best_match(f, list(listed))
+            title = _title_from_file(f)
+            song = listed[match] if match else extra.get(_key(title))
+            if song is None:
+                song = extra[_key(title)] = self._new_song(title, "")
+            docs.setdefault(song["id"], []).append(f)
+        for sid, names in docs.items():
+            self._add_docx_versions(self.songs[sid], [folder / name for name in names])
+        extra = list(extra.values())
+        candidates = {s["title"]: s for s in list(listed.values()) + extra}
         for f in pdfs:
             match = best_match(f, list(candidates))
             song = candidates[match] if match else self._new_song(_title_from_file(f), "")

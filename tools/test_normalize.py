@@ -36,7 +36,7 @@ class LineKindTest(unittest.TestCase):
             self.assertFalse(n.is_tab_line(line), line)
 
     def test_sezioni_e_testo_cantato(self):
-        for line in ["INTRO", "Verse", "RIT (x2)", "THOSE SWEET WORDS", "Rihanna", "BRIDGE (solo tastiera)", "Intro solo base"]:
+        for line in ["INTRO", "Verse", "RIT (x2)", "THOSE SWEET WORDS", "Rihanna", "BRIDGE (solo tastiera)", "Intro solo base", "Love On The Brain"]:
             self.assertTrue(n.is_section(line), line)
         for line in ["Per un'ora d'amore non so cosa farei", "chiudo gli occhi senza te", "le serate non finiscono mai"]:
             self.assertFalse(n.is_section(line), line)

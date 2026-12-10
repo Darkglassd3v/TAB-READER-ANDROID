@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +84,7 @@ private const val FONT_KEY = "chordFontSp"
 private const val DEFAULT_SP = 34f
 private const val MIN_SP = 18f
 private const val MAX_SP = 72f
+private const val TAB_MIN_SP = 11f
 
 /**
  * Il brano a tutto schermo. Avanti e indietro scorrono di quasi uno schermo (pulsanti in basso,
@@ -256,25 +259,53 @@ private fun ChartView(file: File, preferredSp: Float) {
         }
         val sp = ChartFit.fontSize(preferredSp, widest, available, MIN_SP)
         val gapDp = with(density) { (sp * gapEm).sp.toDp() }
+        // tablature: carattere a larghezza fissa, grande quanto basta perché la riga più lunga
+        // stia nello schermo; sotto TAB_MIN_SP si scorre di lato invece di rimpicciolire ancora
+        val tabStyle = TextStyle(fontSize = (sp * 0.6f).sp, fontFamily = FontFamily.Monospace, color = Color.White)
+        val widestTab = remember(c, sp, density) {
+            c.lines.filterIsInstance<ChartLine.Tab>().maxOfOrNull { measurer.measure(it.text, tabStyle).size.width }?.toFloat() ?: 0f
+        }
+        val tabSp = ChartFit.fontSize(sp * 0.6f, widestTab, available, TAB_MIN_SP)
         Column {
-            c.lines.forEach { line ->
-                when (line) {
+            groupTabs(c.lines).forEach { block ->
+                when (block) {
+                    is List<*> -> Column(Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState())) {
+                        block.filterIsInstance<ChartLine.Tab>().forEach {
+                            Text(it.text, style = tabStyle.copy(fontSize = tabSp.sp), softWrap = false, maxLines = 1)
+                        }
+                    }
                     is ChartLine.Section -> Text(
-                        line.text,
+                        block.text,
                         Modifier.padding(top = (sp * 0.5f).dp),
                         color = Amber,
                         fontSize = (sp * 0.7f).sp,
                         fontWeight = FontWeight.Bold,
                     )
                     is ChartLine.Chords -> FlowRow(horizontalArrangement = Arrangement.spacedBy(gapDp)) {
-                        line.tokens.forEach { Text(it, style = style.copy(fontSize = sp.sp)) }
+                        block.tokens.forEach { Text(it, style = style.copy(fontSize = sp.sp)) }
                     }
+                    is ChartLine.Lyrics -> Text(block.text, color = Color(0xFFE0E0E0), fontSize = (sp * 0.75f).sp)
                     ChartLine.Blank -> Spacer(Modifier.height((sp * 0.5f).dp))
                 }
             }
             Spacer(Modifier.height(64.dp))
         }
     }
+}
+
+/** Le righe di tablatura di fila diventano un blocco solo, che scorre di lato tutto insieme. */
+private fun groupTabs(lines: List<ChartLine>): List<Any> {
+    val out = mutableListOf<Any>()
+    lines.forEach { line ->
+        val last = out.lastOrNull()
+        if (line is ChartLine.Tab && last is MutableList<*>) {
+            @Suppress("UNCHECKED_CAST")
+            (last as MutableList<ChartLine>).add(line)
+        } else {
+            out += if (line is ChartLine.Tab) mutableListOf<ChartLine>(line) else line
+        }
+    }
+    return out
 }
 
 /** Pagine del PDF larghe quanto lo schermo, con i margini bianchi tolti. */

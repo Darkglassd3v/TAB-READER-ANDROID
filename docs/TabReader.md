@@ -19,8 +19,11 @@ Prima versione, pronta per l'uso dal vivo.
 - **Scalette con le note**: ogni brano mostra il numero in scaletta, l'artista e la nota
   della scaletta, per esempio «NO SEQUENZE» o «PIANO E VOCE».
 - **Visore da palco**: schermo sempre acceso, luminosità al massimo, barre di sistema
-  nascoste, accordi in caratteri grandi su fondo nero con le sezioni (INTRO, STROFA, RIT…)
-  in ambra; i pulsanti «A−» e «A+» cambiano la grandezza e l'app la ricorda.
+  nascoste, accordi in caratteri grandi su fondo nero; i pulsanti «A−» e «A+» cambiano la
+  grandezza e l'app la ricorda.
+- **Parti del brano colorate**: INTRO, STROFA, PRE-RIT, RIT, BRIDGE, RIFF, SOLO, BREAK e
+  FINALE sono etichette con un colore fisso per tipo, in italiano o in inglese, così mentre
+  si suona si capisce subito dove si è; le altre note restano in grigio.
 - **Giro pagina**: pulsanti «◀ Indietro» e «Avanti ▶», tocco sulla metà sinistra o destra
   dello schermo, pedali bluetooth (frecce, PagSu e PagGiù, spazio, invio) e tasti del
   volume. Ogni giro scorre di quasi uno schermo e lascia visibile l'ultima riga come
@@ -122,6 +125,24 @@ trovato, avvisa dei brani in scaletta senza file e scrive lo zip da importare, p
 5. Se un brano ha più parti (Accordi, Basso, Spartito), scegli la parte con i pulsanti
    sotto il titolo.
 6. Il tasto indietro di Android o «‹» in alto torna alla scaletta.
+
+Colori delle parti del brano (si riconoscono anche scritti in inglese o con un numero, per
+esempio «Chorus», «Bridge 2», «RIT (x2)»):
+
+| Parte | Colore |
+|---|---|
+| INTRO | azzurro |
+| STROFA, VERSE | verde |
+| PRE-RIT, PRE-CHORUS | verde chiaro |
+| RIT, RITORNELLO, CHORUS | ambra |
+| BRIDGE, PONTE, SPECIAL | viola |
+| RIFF | arancione |
+| SOLO, ASSOLO | rosa |
+| BREAK, STOP, INTERLUDIO | blu |
+| FINALE, OUTRO, CODA | grigio chiaro |
+
+Per avere il colore, nella scheda Word scrivi il nome della parte su una riga da sola, per
+esempio `RIFF` o `CHORUS`.
 
 ## Collegare un pedale bluetooth
 

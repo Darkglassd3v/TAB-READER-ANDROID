@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +72,7 @@ import com.darkglassd3v.tabreader.logic.LoadedLibrary
 import com.darkglassd3v.tabreader.logic.MarginCrop
 import com.darkglassd3v.tabreader.logic.PageTurn
 import com.darkglassd3v.tabreader.logic.PartType
+import com.darkglassd3v.tabreader.logic.SectionKind
 import com.darkglassd3v.tabreader.logic.SetlistEntry
 import com.darkglassd3v.tabreader.logic.Step
 import com.darkglassd3v.tabreader.logic.Turn
@@ -212,12 +214,12 @@ private fun Header(
 private fun BottomBar(page: String, prevEnabled: Boolean, nextLabel: String, nextEnabled: Boolean, onTurn: (Turn) -> Unit) {
     val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White)
     Row(
-        Modifier.fillMaxWidth().height(76.dp).padding(6.dp),
+        Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Button(onClick = { onTurn(Turn.PREV) }, enabled = prevEnabled, colors = colors, modifier = Modifier.weight(1f).fillMaxHeight()) {
-            Text("◀ Indietro", fontSize = 20.sp)
+            Text("◀ Indietro", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Text(page, Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
         Button(
@@ -226,7 +228,7 @@ private fun BottomBar(page: String, prevEnabled: Boolean, nextLabel: String, nex
             colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color.Black),
             modifier = Modifier.weight(1.4f).fillMaxHeight(),
         ) {
-            Text(nextLabel, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(nextLabel, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -274,13 +276,7 @@ private fun ChartView(file: File, preferredSp: Float) {
                             Text(it.text, style = tabStyle.copy(fontSize = tabSp.sp), softWrap = false, maxLines = 1)
                         }
                     }
-                    is ChartLine.Section -> Text(
-                        block.text,
-                        Modifier.padding(top = (sp * 0.5f).dp),
-                        color = Amber,
-                        fontSize = (sp * 0.7f).sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    is ChartLine.Section -> SectionLabel(block.text, sp)
                     is ChartLine.Chords -> FlowRow(horizontalArrangement = Arrangement.spacedBy(gapDp)) {
                         block.tokens.forEach { Text(it, style = style.copy(fontSize = sp.sp)) }
                     }
@@ -291,6 +287,40 @@ private fun ChartView(file: File, preferredSp: Float) {
             Spacer(Modifier.height(64.dp))
         }
     }
+}
+
+/** Colore per tipo di parte: lo stesso in tutti i brani, così si riconosce con la coda dell'occhio. */
+private fun sectionColor(kind: SectionKind): Color? = when (kind) {
+    SectionKind.INTRO -> Color(0xFF4DD0E1)
+    SectionKind.VERSE -> Color(0xFF81C784)
+    SectionKind.PRE_CHORUS -> Color(0xFFDCE775)
+    SectionKind.CHORUS -> Color(0xFFFFC107)
+    SectionKind.BRIDGE -> Color(0xFFCE93D8)
+    SectionKind.RIFF -> Color(0xFFFF8A65)
+    SectionKind.SOLO -> Color(0xFFF06292)
+    SectionKind.BREAK -> Color(0xFF64B5F6)
+    SectionKind.ENDING -> Color(0xFFE0E0E0)
+    SectionKind.OTHER -> null
+}
+
+/** Parti del brano come etichette colorate con il testo nero; le note restano testo grigio. */
+@Composable
+private fun SectionLabel(text: String, sp: Float) {
+    val color = sectionColor(SectionKind.of(text))
+    if (color == null) {
+        Text(text, Modifier.padding(top = (sp * 0.4f).dp), color = Color(0xFFBDBDBD), fontSize = (sp * 0.6f).sp)
+        return
+    }
+    Text(
+        text.uppercase(),
+        Modifier
+            .padding(top = (sp * 0.5f).dp, bottom = (sp * 0.15f).dp)
+            .background(color, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        color = Color.Black,
+        fontSize = (sp * 0.7f).sp,
+        fontWeight = FontWeight.Black,
+    )
 }
 
 /** Le righe di tablatura di fila diventano un blocco solo, che scorre di lato tutto insieme. */

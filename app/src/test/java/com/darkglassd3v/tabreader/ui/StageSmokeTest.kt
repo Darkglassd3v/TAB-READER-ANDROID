@@ -97,4 +97,19 @@ class StageSmokeTest {
             }
         }
     }
+
+    @Test
+    fun `uno zip arrivato da un'altra app chiede conferma prima di sostituire la libreria`() {
+        installLibrary()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitFor("AURA")
+            scenario.onActivity { it.incomingZip.value = android.net.Uri.parse("content://altra.app/libreria.zip") }
+
+            waitFor("Importare questo file come libreria?")
+            compose.onNodeWithText("Annulla").performClick()
+
+            compose.onNodeWithText("Importare questo file come libreria?").assertDoesNotExist()
+            compose.onNodeWithText("AURA").assertExists()
+        }
+    }
 }

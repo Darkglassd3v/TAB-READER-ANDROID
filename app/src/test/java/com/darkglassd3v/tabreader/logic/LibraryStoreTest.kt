@@ -101,4 +101,13 @@ class LibraryStoreTest {
     fun `un file che non e uno zip viene rifiutato`() {
         LibraryStore(tmp.root).import(ByteArrayInputStream("ciao".toByteArray()))
     }
+
+    @Test
+    fun `accetta gli zip fatti su windows con le barre rovesciate`() {
+        val store = LibraryStore(tmp.root)
+
+        store.import(zip("library.json" to json, "songs\\a.cho" to "DO"))
+
+        assertEquals("DO", store.load()!!.let { it.file(it.library.songs[0].parts[0]) }.readText())
+    }
 }

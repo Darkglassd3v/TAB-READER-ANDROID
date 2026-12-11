@@ -2,7 +2,12 @@ package com.darkglassd3v.tabreader.ui
 
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
@@ -18,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /** Prova dell'app intera sulla JVM: dalla home alla scaletta, al brano, al brano dopo. */
@@ -37,12 +43,18 @@ class StageSmokeTest {
         File(root, "songs").mkdirs()
         File(root, "songs/a.cho").writeText("{title: PRIMO}\n{comment: INTRO}\n[RE-] [FA] [SIb] [DO]\n")
         File(root, "songs/b.cho").writeText("{title: SECONDO}\n[DO] [MI-] [LA-] [FA]\n")
+        // un brano lungo parecchi schermi, per l'inizio, il mezzo e la fine
+        File(root, "songs/c.cho").writeText(
+            "{title: LUNGO}\n" + (1..40).joinToString("") { "{comment: STROFA $it}\n[C] [G] [Am] [F]\n[C] [G] [F] [C]\n" },
+        )
         File(root, "library.json").writeText(
             """{"format": 1, "songs": [
                  {"id": "a", "title": "PRIMO", "artist": "FRASSETTO", "parts": [{"label": "Accordi", "type": "chordpro", "file": "songs/a.cho"}]},
-                 {"id": "b", "title": "SECONDO", "parts": [{"label": "Accordi", "type": "chordpro", "file": "songs/b.cho"}]}],
+                 {"id": "b", "title": "SECONDO", "parts": [{"label": "Accordi", "type": "chordpro", "file": "songs/b.cho"}]},
+                 {"id": "c", "title": "LUNGO", "parts": [{"label": "Accordi", "type": "chordpro", "file": "songs/c.cho"}]}],
                "bands": [{"id": "aura", "name": "AURA", "setlists": [{"id": "p", "name": "Brani AURA 2026 (provvisoria)",
-                 "items": [{"song": "a", "note": "NO SEQUENZE"}, {"song": "b"}]}]}]}"""
+                 "items": [{"song": "a", "note": "NO SEQUENZE"}, {"song": "b"}]},
+                 {"id": "l", "name": "Prove", "items": [{"song": "c"}, {"song": "a"}]}]}]}"""
         )
     }
 
@@ -103,6 +115,48 @@ class StageSmokeTest {
             compose.onNodeWithText("1/2  PRIMO").assertExists()
             key(scenario, KeyEvent.KEYCODE_DPAD_RIGHT, time = 30_300)
             compose.onNodeWithText("2/2  SECONDO").assertExists()
+        }
+    }
+
+    private fun nextButton(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+
+    @Test
+    fun `il pulsante avanti e verde in cima, giallo in mezzo, rosso a fine brano`() {
+        installLibrary()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("AURA")
+            compose.onNodeWithText("Prove").performClick()
+            compose.onNodeWithText("LUNGO").performClick()
+            waitFor("STROFA 1")
+            compose.onNodeWithText("Avanti ▶").assert(nextButton("Inizio del brano"))
+            compose.onNodeWithText("Avanti ▶").performClick()
+            compose.onNodeWithText("Avanti ▶").assert(nextButton("Brano in corso"))
+            repeat(40) {
+                if (compose.onAllNodesWithText("Avanti ▶").fetchSemanticsNodes().isNotEmpty()) {
+                    compose.onNodeWithText("Avanti ▶").performClick()
+                }
+            }
+            compose.onNodeWithText("▶ PRIMO").assert(nextButton("Fine del brano: tieni premuto"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `in orizzontale i pulsanti stanno ai lati, alti quanto lo schermo`() {
+        installLibrary()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("AURA")
+            compose.onNodeWithText("Prove").performClick()
+            compose.onNodeWithText("LUNGO").performClick()
+            waitFor("STROFA 1")
+            val screen = compose.onRoot().getBoundsInRoot()
+            val next = compose.onNodeWithText("Avanti ▶").getBoundsInRoot()
+            val prev = compose.onNodeWithText("◀ Indietro").getBoundsInRoot()
+            val chords = compose.onNodeWithText("STROFA 1").getBoundsInRoot()
+            assertTrue("Avanti a destra: $next su $screen", next.left > screen.right * 0.6f)
+            assertTrue("Avanti alto: $next su $screen", next.bottom - next.top > (screen.bottom - screen.top) * 0.5f)
+            assertTrue("Indietro a sinistra: $prev", prev.right < screen.right * 0.4f)
+            assertTrue("accordi tra i pulsanti: $chords", chords.left >= prev.right && chords.top < next.bottom)
         }
     }
 

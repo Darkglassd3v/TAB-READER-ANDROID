@@ -77,4 +77,18 @@ class PageTurnTest {
         assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.TAP, scroll = 0, max = Int.MAX_VALUE, viewport = 1000, hasNext = true, hasPrev = false))
         assertEquals(Step.Stay, PageTurn.step(Turn.NEXT, Press.TAP, scroll = 0, max = 2000, viewport = 0, hasNext = true, hasPrev = false))
     }
+
+    @Test
+    fun `il colore del pulsante segue il punto del brano`() {
+        // prima della misura e in cima: inizio; in mezzo: in corso; in fondo: fine
+        assertEquals(Progress.START, PageTurn.progress(scroll = 0, max = Int.MAX_VALUE, viewport = 1000))
+        assertEquals(Progress.START, PageTurn.progress(scroll = 0, max = 2000, viewport = 1000))
+        assertEquals(Progress.MIDDLE, PageTurn.progress(scroll = 850, max = 2000, viewport = 1000))
+        assertEquals(Progress.END, PageTurn.progress(scroll = 2000, max = 2000, viewport = 1000))
+    }
+
+    @Test
+    fun `un brano che sta in uno schermo e gia alla fine`() {
+        assertEquals(Progress.END, PageTurn.progress(scroll = 0, max = 0, viewport = 1000))
+    }
 }

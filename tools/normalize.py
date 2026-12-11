@@ -45,8 +45,8 @@ _NOISE_WORDS = {"CHORDS", "CHORD", "ACCORDI", "SPARTITO", "TAB", "TABS", "BASS",
 _SETLIST_HINT = re.compile(r"^\s*00|SCALETTA|^\s*BRANI", re.IGNORECASE)
 _IT_ROOTS = {"DO": "C", "RE": "D", "MI": "E", "FA": "F", "SOL": "G", "LA": "A", "SI": "B"}
 _IT_CHORD = re.compile(r"^(DO|RE|MI|FA|SOL|LA|SI)(#|b)?(.*)$", re.IGNORECASE)
-# due accordi italiani senza spazio, come LA-RE9 (LA- RE9) o FA#-SI-7 (FA#- SI-7)
-_GLUED = re.compile(r"(?<=-)(?=(?:DO|RE|MI|FA|SOL|LA|SI)(?:#|b)?(?:-|\d|$))")
+# due accordi italiani senza spazio, come LA-RE9 (LA- RE9), FA#-SI-7 o LA-SOL/SI
+_GLUED = re.compile(r"(?<=-)(?=(?:DO|RE|MI|FA|SOL|LA|SI)(?:#|b)?(?:[-/m]|\d|$))")
 # già inglese: Fadd9 o Faug non vanno letti come FA + «dd9» o «ug»
 _EN_CHORD = re.compile(r"^[A-G](#|b)?(m(?!aj))?(maj|min|dim|aug|sus|add|°|\+|\d)*-*$")
 

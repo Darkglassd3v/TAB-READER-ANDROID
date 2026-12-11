@@ -307,7 +307,8 @@ private fun NextButton(
     }
     StageButton(Turn.NEXT, enabled, background, content, "Brano dopo", state, modifier, onTurn) {
         if (nextSong == null) {
-            Text("Avanti ▶", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            // come «◀ Indietro»: con i caratteri di sistema grandi va a capo, non si taglia
+            Text("Avanti ▶", fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("tieni premuto", fontSize = 14.sp, maxLines = 1)

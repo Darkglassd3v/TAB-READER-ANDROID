@@ -191,13 +191,30 @@ def check_extra(library, songs, problems):
 
         # orizzontale e di nuovo verticale, il brano resta aperto
         adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+        # a metà brano: girando il telefono si resta dove si era, non si torna in cima
+        adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT")
+        time.sleep(0.8)
+        before = page_label()
         adb("shell", "settings", "put", "system", "user_rotation", "1")
         time.sleep(2)
         wait_text(song["title"])
+        after = page_label()
+        assert after and not after.startswith("1/"), f"girando il telefono il brano è tornato in cima ({before} > {after})"
+        # in orizzontale «Avanti» sta sul lato destro, alto quanto lo schermo
+        label = "Avanti" if any("Avanti" in t for t, _, _ in screen()) else "tieni premuto"
+        x, _ = wait_text(label)
+        long_side = max(map(int, re.findall(r"\d+", adb("shell", "wm", "size"))[-2:]))
+        assert x > long_side * 0.6, f"in orizzontale «{label}» non sta a destra (x={x} su {long_side})"
         adb("shell", "settings", "put", "system", "user_rotation", "0")
         time.sleep(2)
         wait_text(song["title"])
-        steps.append("rotazione")
+        back = page_label()
+        assert back and not back.startswith("1/"), f"tornando in verticale il brano è tornato in cima ({after} > {back})"
+        # di nuovo in cima per i passi dopo
+        for _ in range(6):
+            adb("shell", "input", "keyevent", "KEYCODE_DPAD_UP")
+            time.sleep(0.8)  # più della doppia pressione (600 ms), che in cima cambierebbe brano
+        steps.append(f"rotazione {before} > {after} > {back}")
 
         # tenendo premuto «Avanti» si passa al brano dopo
         x, y = wait_text("Avanti")

@@ -10,6 +10,16 @@ La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
 
+## Novità della versione 0.2.1
+
+- **Firma stabile: da qui in poi gli aggiornamenti si installano sopra.** Fino alla 0.2.0
+  ogni versione era firmata con una chiave diversa e per aggiornare bisognava disinstallare
+  l'app e importare di nuovo lo zip. Dalla 0.2.1 la chiave è sempre la stessa.
+- **Passaggio una tantum**: per installare la 0.2.1 disinstalla la versione precedente,
+  installa la 0.2.1 e importa di nuovo lo zip della libreria. Dalla versione successiva basta
+  aprire il nuovo APK e toccare «Aggiorna»: la libreria resta.
+- Nessun cambiamento nelle funzioni rispetto alla 0.2.0.
+
 ## Novità della versione 0.2.0
 
 - **Il brano cambia solo tenendo premuto.** Premere gira solo le pagine: a fine brano
@@ -214,7 +224,8 @@ esempio `RIFF` o `CHORUS`.
 1. Scarica il nuovo `TabReader-<versione>.apk` dalla pagina delle release, come per
    l'installazione.
 2. Aprilo e tocca «Aggiorna». La libreria importata resta.
-3. Se Android risponde che l'app non è compatibile con quella installata, disinstalla la
+3. Se Android risponde che l'app non è compatibile con quella installata (succede solo
+   passando da una versione fino alla 0.2.0 a una dalla 0.2.1 in poi), disinstalla la
    versione precedente, installa la nuova e importa di nuovo lo zip della libreria.
 
 ## Aggiornare la libreria

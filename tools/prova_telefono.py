@@ -110,15 +110,21 @@ def walk_setlist(name, items, songs, shots, problems):
                 (shots / f"{name[:12]}-{i:02d}.png".replace("/", "-")).write_bytes(png)
         except AssertionError as e:
             problems.append(f"{name} {i} {song['title']}: {e}")
-        # pedale: freccia destra fino al brano dopo (più giri se il brano è lungo)
+        if i == len(items):
+            continue
+        # pedale: pressioni brevi fino alla fine del brano; non devono mai cambiare brano
         for _ in range(12):
-            if i == len(items):
+            label = page_label()
+            if label and label.split("/")[0] == label.split("/")[1]:
                 break
             adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT")
             time.sleep(0.6)
-            nxt = f"{i + 1}/{len(items)}  {songs[items[i]['song']]['title']}"
-            if any(t == nxt for t, _, _ in screen()):
-                break
+        adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT")
+        time.sleep(0.8)
+        if not any(t == header for t, _, _ in screen()):
+            problems.append(f"{name} {i} {song['title']}: una pressione breve a fine brano ha cambiato brano")
+        # pedale tenuto giù: brano dopo
+        adb("shell", "input", "keyevent", "--longpress", "KEYCODE_DPAD_RIGHT")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
@@ -192,6 +198,19 @@ def check_extra(library, songs, problems):
         time.sleep(2)
         wait_text(song["title"])
         steps.append("rotazione")
+
+        # tenendo premuto «Avanti» si passa al brano dopo
+        x, y = wait_text("Avanti")
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+        second = songs[first["items"][1]["song"]]["title"]
+        wait_text(f"2/{len(first['items'])}  {second}", exact=True)
+        steps.append("tieni premuto Avanti")
+
+        # tocco lungo sulla metà sinistra dello schermo: brano prima
+        w, h = map(int, re.findall(r"\d+", adb("shell", "wm", "size"))[-2:])
+        adb("shell", "input", "swipe", str(w // 4), str(h // 2), str(w // 4), str(h // 2), "1200")
+        wait_text(f"1/{len(first['items'])}  {song['title']}", exact=True)
+        steps.append("tocco lungo a sinistra")
     except AssertionError as e:
         problems.append(f"percorsi extra dopo {steps}: {e}")
     finally:

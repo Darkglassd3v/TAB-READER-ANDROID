@@ -104,6 +104,10 @@ class EnglishTest(unittest.TestCase):
         text = n.to_chordpro("KNOW MY NAME", "", ["LA# DO LA-RE9 SOL", "FA#-SI-7 LA RE"])
         self.assertEqual(text, "{title: KNOW MY NAME}\n[A#] [C] [Am] [D9] [G]\n[F#m] [Bm7] [A] [D]\n")
 
+    def test_accordi_attaccati_con_basso_o_settima_maggiore_separati(self):
+        text = n.to_chordpro("PROVA", "", ["LA-SOL/SI MI-DOmaj7 RE-SIm"])
+        self.assertEqual(text, "{title: PROVA}\n[Am] [G/B] [Em] [Cmaj7] [Dm] [Bm]\n")
+
     def test_accordi_inglesi_e_parole_restano_come_sono(self):
         for token in ["Fadd9", "Faug", "Bb", "C#m", "Dm7", "G/B", "Asus4", "stop", "4V", "-", "PAUSA)", "(", "x2"]:
             self.assertEqual(n.to_english(token), token)

@@ -5,7 +5,9 @@ import android.view.WindowManager
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.darkglassd3v.tabreader.BuildConfig
@@ -63,8 +65,16 @@ class StageSmokeTest {
         }
     }
 
+    private fun key(scenario: ActivityScenario<MainActivity>, code: Int, time: Long, held: Boolean = false) {
+        scenario.onActivity {
+            it.dispatchKeyEvent(KeyEvent(time, time, KeyEvent.ACTION_DOWN, code, 0))
+            if (held) it.dispatchKeyEvent(KeyEvent(time, time + 500, KeyEvent.ACTION_DOWN, code, 1))
+            it.dispatchKeyEvent(KeyEvent(time, time + if (held) 600 else 50, KeyEvent.ACTION_UP, code, 0))
+        }
+    }
+
     @Test
-    fun `dalla scaletta al brano e al brano dopo con il pulsante e con il pedale`() {
+    fun `dalla scaletta al brano, il brano cambia solo tenendo premuto`() {
         installLibrary()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitFor("AURA")
@@ -75,16 +85,24 @@ class StageSmokeTest {
             compose.onNodeWithText("1/2  PRIMO").assertExists()
             waitFor("INTRO")
             compose.onNodeWithText("FRASSETTO  ·  NO SEQUENZE").assertExists()
-            // il brano sta in uno schermo: il pulsante dice già qual è il prossimo
+            // il brano sta in uno schermo: il pulsante dice come si passa al prossimo
+            compose.onNodeWithText("tieni premuto").assertExists()
             compose.onNodeWithText("▶ SECONDO").performClick()
+            compose.onNodeWithText("1/2  PRIMO").assertExists()
+            compose.onNodeWithText("▶ SECONDO").performTouchInput { longClick() }
             compose.onNodeWithText("2/2  SECONDO").assertExists()
 
-            // pedale bluetooth: freccia sinistra torna al brano prima
-            scenario.onActivity {
-                it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-                it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
-            }
+            // pedale bluetooth: una pressione in cima al brano non torna indietro, tenuto giù sì
+            key(scenario, KeyEvent.KEYCODE_DPAD_LEFT, time = 10_000)
+            compose.onNodeWithText("2/2  SECONDO").assertExists()
+            key(scenario, KeyEvent.KEYCODE_DPAD_LEFT, time = 20_000, held = true)
             compose.onNodeWithText("1/2  PRIMO").assertExists()
+
+            // pedale che non sa «tenere giù»: due pressioni ravvicinate a fine brano
+            key(scenario, KeyEvent.KEYCODE_DPAD_RIGHT, time = 30_000)
+            compose.onNodeWithText("1/2  PRIMO").assertExists()
+            key(scenario, KeyEvent.KEYCODE_DPAD_RIGHT, time = 30_300)
+            compose.onNodeWithText("2/2  SECONDO").assertExists()
         }
     }
 

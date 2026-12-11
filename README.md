@@ -2,7 +2,7 @@
 
 Lettore Android di accordi e spartiti da usare sul palco: schermo sempre acceso,
 luminosità al massimo, pulsanti grandi, pedale bluetooth e tasti del volume per girare
-pagina, passaggio automatico al brano successivo della scaletta.
+pagina; tenendo premuto si passa al brano successivo della scaletta.
 
 La musica è organizzata in una libreria di bande, scalette e brani; ogni brano può avere
 la scheda accordi (ChordPro, mostrata grande e adattata allo schermo) e più PDF, per

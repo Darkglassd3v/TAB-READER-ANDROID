@@ -2,13 +2,35 @@
 
 Tab Reader è un lettore Android di accordi e spartiti pensato per il palco. Mentre si suona
 lo schermo resta sempre acceso e alla luminosità massima, le pagine si girano con pulsanti
-grandi, con un tocco sullo schermo, con un pedale bluetooth o con i tasti del volume, e alla
-fine di un brano si passa al successivo della scaletta senza tornare all'elenco.
+grandi, con un tocco sullo schermo, con un pedale bluetooth o con i tasti del volume, e
+tenendo premuto si passa al brano successivo della scaletta senza tornare all'elenco.
 
 La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con le sue
 **scalette**, e i **brani**. Ogni brano può avere più **parti**: la scheda degli accordi
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
+
+## Novità della versione 0.2.0
+
+- **Il brano cambia solo tenendo premuto.** Premere gira solo le pagine: a fine brano
+  «Avanti» non cambia più brano da solo, così durante il concerto non ci sono dubbi.
+  - Tenendo premuto «Avanti ▶» o la metà destra dello schermo si passa al brano dopo, in
+    qualsiasi punto del brano; con «◀ Indietro» o la metà sinistra al brano prima.
+  - A fine brano il pulsante dice «tieni premuto ▶ TITOLO DEL PROSSIMO».
+  - Pedale e tasti del volume: tenuti giù cambiano brano. Per i pedali che mandano un solo
+    tasto anche se tenuti giù, due pressioni ravvicinate a fine brano (o in cima, per
+    tornare indietro) cambiano brano.
+  - Il telefono vibra quando cambia brano.
+- **Tutte le schede in notazione inglese**: C, Dm, F#m, Bb al posto di DO, RE-, FA#-, SIb.
+  Lo script di normalizzazione converte da solo le schede Word in notazione italiana.
+- **Schede scritte a mano**: un file `.cho` nella cartella dei file grezzi sostituisce le
+  schede Word dello stesso brano.
+- **Schede AURA riscritte** con la stessa struttura (tonalità, parti nell'ordine in cui si
+  suonano, solo accordi):
+  - Per un'ora d'amore: senza testo, direttamente in C#m (+2 semitoni);
+  - Rolling in the Deep, Le tasche piene di sassi, Feast for Me, With or Without You, One,
+    No One, Left Outside Alone.
+  Per averle importa il nuovo zip della libreria.
 
 ## Novità della versione 0.1.2
 
@@ -51,7 +73,8 @@ Prima versione, pronta per l'uso dal vivo.
 - **Giro pagina**: pulsanti «◀ Indietro» e «Avanti ▶», tocco sulla metà sinistra o destra
   dello schermo, pedali bluetooth (frecce, PagSu e PagGiù, spazio, invio) e tasti del
   volume. Ogni giro scorre di quasi uno schermo e lascia visibile l'ultima riga come
-  riferimento. Alla fine del brano il pulsante mostra il titolo del brano successivo.
+  riferimento. Premere gira solo le pagine; tenendo premuto si cambia brano. Alla fine del
+  brano il pulsante mostra il titolo del brano successivo.
 - **Testo cantato e tablature**: nelle schede il testo cantato è in bianco normale sotto gli
   accordi, le tablature (righe come `G|--3--|`) a caratteri di larghezza fissa e allineate;
   se una tablatura è più larga dello schermo si scorre di lato, o si gira il telefono.
@@ -95,7 +118,12 @@ La cartella dei file grezzi di una band contiene:
 - una scheda **accordi** in Word (`.docx`) per brano; le righe di accordi restano accordi,
   le righe come `G|--3--|` diventano tablature, i nomi delle parti (INTRO, STROFA, RIT…) e le
   note brevi diventano titoli di sezione, le frasi lunghe in minuscolo testo cantato; se per
-  un brano ci sono più schede, la più recente (data del file) viene per prima;
+  un brano ci sono più schede, la più recente (data del file) viene per prima; gli accordi
+  in notazione italiana (DO, RE-, SIb) diventano notazione inglese (C, Dm, Bb);
+- facoltativa, una scheda **scritta a mano** in formato ChordPro (`.cho`) con un nome simile
+  al titolo, per esempio `04 PER UN'ORA D'AMORE.cho`: sostituisce le schede Word di quel
+  brano ed entra nella libreria così com'è. Le parti si scrivono come
+  `{comment: STROFA 1}`, gli accordi come `[C#m] [E] [A]`;
 - i **PDF** in più: un nome che inizia con `BASS` o `BASSO` diventa la parte «Basso»,
   uno che contiene `SPARTITO` diventa «Spartito», gli altri «PDF»; il PDF va al brano con
   il titolo più somigliante;
@@ -141,8 +169,11 @@ trovato, avvisa dei brani in scaletta senza file e scrive lo zip da importare, p
 2. Gira pagina con «Avanti ▶», con un tocco sulla metà destra dello schermo, con il pedale
    o con il tasto volume giù. Per tornare indietro: «◀ Indietro», metà sinistra, freccia
    sinistra o PagSu del pedale, tasto volume su.
-3. Alla fine del brano il pulsante diventa «▶ TITOLO DEL PROSSIMO»: un altro «Avanti» apre
-   il brano successivo.
+3. Per passare al brano dopo **tieni premuto** «Avanti ▶» o la metà destra dello schermo,
+   oppure tieni giù il tasto del pedale o il volume giù; il telefono vibra. Alla fine del
+   brano il pulsante dice «tieni premuto ▶ TITOLO DEL PROSSIMO». Per il brano prima tieni
+   premuto «◀ Indietro», la metà sinistra, il tasto indietro del pedale o il volume su.
+   Una pressione breve non cambia mai brano.
 4. «A−» e «A+» in alto rimpiccioliscono o ingrandiscono gli accordi; se la riga più lunga
    non ci sta, l'app riduce da sola il testo quanto basta, senza scendere sotto una
    grandezza leggibile.
@@ -175,6 +206,8 @@ esempio `RIFF` o `CHORUS`.
    pedale.
 3. Apri un brano in Tab Reader: i tasti del pedale girano pagina. Se il pedale ha più
    modalità, scegli quella con le frecce o con PagSu e PagGiù.
+4. Per cambiare brano tieni giù il tasto. Se il tuo pedale non cambia brano tenendolo giù
+   (alcuni mandano un solo tasto comunque), a fine brano premilo due volte di seguito.
 
 ## Aggiornare l'app
 

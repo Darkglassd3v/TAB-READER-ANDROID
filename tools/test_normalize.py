@@ -73,10 +73,10 @@ class ChordProTest(unittest.TestCase):
         text = n.to_chordpro("BREATH AGAIN", "FRASSETTO",
                              ["BREATH AGAIN", "INTRO", "RE-   RE-", "STROFA", "RE- FA SIb FA"])
         self.assertEqual(text, "{title: BREATH AGAIN}\n{artist: FRASSETTO}\n"
-                               "{comment: INTRO}\n[RE-] [RE-]\n{comment: STROFA}\n[RE-] [FA] [SIb] [FA]\n")
+                               "{comment: INTRO}\n[Dm] [Dm]\n{comment: STROFA}\n[Dm] [F] [Bb] [F]\n")
 
     def test_senza_artista(self):
-        self.assertEqual(n.to_chordpro("WHY", "", ["DO MI-"]), "{title: WHY}\n[DO] [MI-]\n")
+        self.assertEqual(n.to_chordpro("WHY", "", ["DO MI-"]), "{title: WHY}\n[C] [Em]\n")
 
     def test_testo_cantato_e_tablature(self):
         text = n.to_chordpro("LEFT OUTSIDE ALONE", "", [
@@ -90,6 +90,27 @@ class ChordProTest(unittest.TestCase):
         self.assertFalse(n.has_chart("LEFT OUTSIDE ALONE", ["LEFT OUTSIDE ALONE"]))
         self.assertFalse(n.has_chart("A", []))
         self.assertTrue(n.has_chart("WHY", ["WHY", "DO MI-"]))
+
+
+class EnglishTest(unittest.TestCase):
+    def test_accordi_italiani_in_notazione_inglese(self):
+        cases = {"DO#-": "C#m", "SIb": "Bb", "Lab-": "Abm", "SOL/SI": "G/B", "RE-7": "Dm7", "DO#4": "C#sus4",
+                 "Sim": "Bm", "FA7": "F7", "MIb": "Eb", "Re": "D", "SOL----": "G----", "SOL/SOL4/SOL": "G/Gsus4/G",
+                 "LA#": "A#", "SI-7b5": "Bm7b5", "DOmaj7": "Cmaj7", "DO#dim": "C#dim"}
+        for italian, english in cases.items():
+            self.assertEqual(n.to_english(italian), english, italian)
+
+    def test_accordi_attaccati_senza_spazio_separati(self):
+        text = n.to_chordpro("KNOW MY NAME", "", ["LA# DO LA-RE9 SOL", "FA#-SI-7 LA RE"])
+        self.assertEqual(text, "{title: KNOW MY NAME}\n[A#] [C] [Am] [D9] [G]\n[F#m] [Bm7] [A] [D]\n")
+
+    def test_accordi_attaccati_con_basso_o_settima_maggiore_separati(self):
+        text = n.to_chordpro("PROVA", "", ["LA-SOL/SI MI-DOmaj7 RE-SIm"])
+        self.assertEqual(text, "{title: PROVA}\n[Am] [G/B] [Em] [Cmaj7] [Dm] [Bm]\n")
+
+    def test_accordi_inglesi_e_parole_restano_come_sono(self):
+        for token in ["Fadd9", "Faug", "Bb", "C#m", "Dm7", "G/B", "Asus4", "stop", "4V", "-", "PAUSA)", "(", "x2"]:
+            self.assertEqual(n.to_english(token), token)
 
 
 class SetlistLineTest(unittest.TestCase):
@@ -155,7 +176,7 @@ class BuildTest(unittest.TestCase):
             self.assertEqual([(p["label"], p["type"]) for p in breath["parts"]], [("Accordi", "chordpro"), ("Basso", "pdf")])
             for p in breath["parts"]:
                 self.assertTrue((out / p["file"]).is_file(), p["file"])
-            self.assertIn("{comment: INTRO}\n[RE-] [FA]", (out / breath["parts"][0]["file"]).read_text(encoding="utf-8"))
+            self.assertIn("{comment: INTRO}\n[Dm] [F]", (out / breath["parts"][0]["file"]).read_text(encoding="utf-8"))
             self.assertEqual([p["label"] for p in songs[first[2]["song"]]["parts"]], ["Spartito"])
             reserve = band["setlists"][1]["items"]
             self.assertEqual([songs[i["song"]]["title"] for i in reserve], ["LOVE ON THE BRAIN"])
@@ -182,10 +203,30 @@ class BuildTest(unittest.TestCase):
             ora = songs["PER UN’ORA D’AMORE"]["parts"]
             self.assertEqual([p["label"] for p in ora], ["Accordi", "Accordi (vecchia)"])
             self.assertIn("non so cosa farei", (out / ora[0]["file"]).read_text(encoding="utf-8"))
-            self.assertIn("[DO#-] [MI]", (out / ora[1]["file"]).read_text(encoding="utf-8"))
+            self.assertIn("[C#m] [E]", (out / ora[1]["file"]).read_text(encoding="utf-8"))
             left = songs["LEFT OUTSIDE ALONE"]["parts"]
             self.assertEqual([p["label"] for p in left], ["Accordi"])
             self.assertIn("{start_of_tab}\nG|---|", (out / left[0]["file"]).read_text(encoding="utf-8"))
+
+    def test_scheda_scritta_a_mano_sostituisce_le_schede_docx(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d, "grezzi"), Path(d, "libreria")
+            src.mkdir()
+            make_docx(src / "00 BRANI.docx", ["SCALETTA", "PER UN’ORA D’AMORE (CASSANO)", "WHY (LENNOX)"])
+            make_docx(src / "04 PER UN_ORA D_AMORE.docx", ["Per un'ora d'amore", "DO#- MI"])
+            make_docx(src / "PER UNORA D'AMORE.docx", ["tutto + 2 semi toni", "Bm D", "Per un'ora d'amore non so cosa farei"])
+            make_docx(src / "06 WHY.docx", ["WHY", "DO MI-"])
+            hand = "{title: PER UN’ORA D’AMORE}\n{artist: CASSANO}\n{comment: INTRO}\n[C#m] [C#dim]\n"
+            (src / "04 PER UN'ORA D'AMORE.cho").write_text(hand, encoding="utf-8")
+
+            lib = n.build_library([("AURA", src)], out)
+
+            songs = {s["title"]: s for s in lib["songs"]}
+            self.assertEqual(sorted(songs), ["PER UN’ORA D’AMORE", "WHY"])
+            ora = songs["PER UN’ORA D’AMORE"]["parts"]
+            self.assertEqual([p["label"] for p in ora], ["Accordi"])
+            self.assertEqual((out / ora[0]["file"]).read_text(encoding="utf-8"), hand)
+            self.assertEqual([p["label"] for p in songs["WHY"]["parts"]], ["Accordi"])
 
     def test_zip_della_libreria(self):
         with tempfile.TemporaryDirectory() as d:

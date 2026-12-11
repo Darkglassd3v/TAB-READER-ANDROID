@@ -43,6 +43,12 @@ _SECTION_WORDS = re.compile(
 )
 _NOISE_WORDS = {"CHORDS", "CHORD", "ACCORDI", "SPARTITO", "TAB", "TABS", "BASS", "BASSO"}
 _SETLIST_HINT = re.compile(r"^\s*00|SCALETTA|^\s*BRANI", re.IGNORECASE)
+_IT_ROOTS = {"DO": "C", "RE": "D", "MI": "E", "FA": "F", "SOL": "G", "LA": "A", "SI": "B"}
+_IT_CHORD = re.compile(r"^(DO|RE|MI|FA|SOL|LA|SI)(#|b)?(.*)$", re.IGNORECASE)
+# due accordi italiani senza spazio, come LA-RE9 (LA- RE9), FA#-SI-7 o LA-SOL/SI
+_GLUED = re.compile(r"(?<=-)(?=(?:DO|RE|MI|FA|SOL|LA|SI)(?:#|b)?(?:[-/m]|\d|$))")
+# già inglese: Fadd9 o Faug non vanno letti come FA + «dd9» o «ug»
+_EN_CHORD = re.compile(r"^[A-G](#|b)?(m(?!aj))?(maj|min|dim|aug|sus|add|°|\+|\d)*-*$")
 
 
 def _clean(text):
@@ -56,6 +62,27 @@ def is_chord_line(line):
     words = [t for t in _clean(line).split() if not _FILLER.match(t)]
     chords = sum(1 for t in words if _CHORD.match(t))
     return chords > 0 and chords * 2 >= len(words)
+
+
+def _english_part(part):
+    if _EN_CHORD.match(part):
+        return part
+    m = _IT_CHORD.match(part)
+    if not m:
+        return None
+    root, acc, rest = _IT_ROOTS[m.group(1).upper()], (m.group(2) or "").replace("B", "b"), m.group(3)
+    if rest.startswith("-") and not rest.startswith("--"):
+        rest = "m" + rest[1:]
+    elif rest == "4":
+        rest = "sus4"
+    return root + acc + rest
+
+
+def to_english(token):
+    """Accordo in notazione inglese: DO#- diventa C#m, SIb Bb, SOL/SI G/B, DO#4 C#sus4.
+    Gli accordi già inglesi e le parole che non sono accordi restano come sono."""
+    parts = [_english_part(p) for p in token.split("/")]
+    return token if None in parts else "/".join(parts)
 
 
 def is_tab_line(line):
@@ -104,7 +131,7 @@ def _key(text):
     """Chiave per confrontare titoli e nomi di file: senza numeri iniziali, accenti, apostrofi e parole di servizio."""
     text = unicodedata.normalize("NFD", text)
     text = "".join(c for c in text if not unicodedata.combining(c)).upper()
-    text = re.sub(r"\.(DOCX|PDF)$", "", text)
+    text = re.sub(r"\.(DOCX|PDF|CHO)$", "", text)
     text = re.sub(r"[’'`_]", "", text)
     text = re.sub(r"^\s*\d+\s*", "", text)
     words = [w for w in re.split(r"[^A-Z0-9]+", text) if w and w not in _NOISE_WORDS]
@@ -155,7 +182,7 @@ def to_chordpro(title, artist, paragraphs):
             continue
         p = _clean(p)
         if is_chord_line(p):
-            lines.append(" ".join(f"[{t}]" for t in p.split()))
+            lines.append(" ".join(f"[{to_english(t)}]" for w in p.split() for t in _GLUED.split(w)))
         elif is_section(p):
             lines.append(f"{{comment: {p}}}")
         else:
@@ -170,7 +197,7 @@ def slug(text):
 
 
 def _title_from_file(name):
-    stem = re.sub(r"\.(docx|pdf)$", "", name, flags=re.IGNORECASE)
+    stem = re.sub(r"\.(docx|pdf|cho)$", "", name, flags=re.IGNORECASE)
     stem = re.sub(r"^\s*\d+\s*", "", stem).replace("_", "'")
     return _clean(stem.rstrip("'")).upper()
 
@@ -203,6 +230,12 @@ class _Band:
             label = "Accordi" if n == 0 else "Accordi (vecchia)"
             song["parts"].append({"label": label, "type": "chordpro", "file": rel})
 
+    def _add_hand_chart(self, song, path):
+        """Scheda scritta a mano (.cho): sostituisce le schede .docx del brano ed è copiata così com'è."""
+        rel = f"songs/{song['id']}.cho"
+        shutil.copyfile(path, self.out / rel)
+        song["parts"].append({"label": "Accordi", "type": "chordpro", "file": rel})
+
     def _add_pdf(self, song, path):
         label = pdf_label(path.name)
         rel = f"pdf/{song['id']}-{slug(label)}.pdf"
@@ -217,6 +250,7 @@ class _Band:
         Più file per lo stesso brano diventano più versioni della sua scheda."""
         docx = sorted(p.name for p in folder.glob("*.docx") if not _SETLIST_HINT.search(p.name))
         pdfs = sorted(p.name for p in folder.glob("*.pdf"))
+        chos = sorted(p.name for p in folder.glob("*.cho"))
         items, listed, docs, free = [], {}, {}, list(docx)
         for title, artist, note in order:
             song = self._new_song(title, artist)
@@ -234,8 +268,19 @@ class _Band:
             if song is None:
                 song = extra[_key(title)] = self._new_song(title, "")
             docs.setdefault(song["id"], []).append(f)
+        hand = {}
+        for f in chos:
+            candidates = {s["title"]: s for s in list(listed.values()) + list(extra.values())}
+            match = best_match(f, list(candidates))
+            song = candidates[match] if match else extra.get(_key(f))
+            if song is None:
+                song = extra[_key(f)] = self._new_song(_title_from_file(f), "")
+            hand[song["id"]] = folder / f
         for sid, names in docs.items():
-            self._add_docx_versions(self.songs[sid], [folder / name for name in names])
+            if sid not in hand:
+                self._add_docx_versions(self.songs[sid], [folder / name for name in names])
+        for sid, path in hand.items():
+            self._add_hand_chart(self.songs[sid], path)
         extra = list(extra.values())
         candidates = {s["title"]: s for s in list(listed.values()) + extra}
         for f in pdfs:

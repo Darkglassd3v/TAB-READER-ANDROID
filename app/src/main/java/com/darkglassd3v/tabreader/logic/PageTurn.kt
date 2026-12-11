@@ -16,6 +16,9 @@ sealed interface Step {
     data object Stay : Step
 }
 
+/** Inizio, mezzo e fine del brano: decidono il colore del pulsante «Avanti». */
+enum class Progress { START, MIDDLE, END }
+
 object PageTurn {
     /** Quanto di uno schermo scorre un giro di pagina: il resto resta visibile come contesto. */
     private const val PAGE = 0.85
@@ -56,6 +59,14 @@ object PageTurn {
         val total = 1 + ceil(max / page).toInt()
         val current = if (scroll >= max) total else 1 + (scroll / page).roundToInt()
         return current.coerceIn(1, total) to total
+    }
+
+    /** A che punto è il brano; un brano che sta in uno schermo è già alla fine. */
+    fun progress(scroll: Int, max: Int, viewport: Int): Progress = when {
+        !measured(max, viewport) -> Progress.START
+        scroll >= max -> Progress.END
+        scroll <= 0 -> Progress.START
+        else -> Progress.MIDDLE
     }
 
     /** ScrollState.maxValue vale Int.MAX_VALUE finché il contenuto non è stato misurato. */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +82,7 @@ import com.darkglassd3v.tabreader.logic.MarginCrop
 import com.darkglassd3v.tabreader.logic.PageTurn
 import com.darkglassd3v.tabreader.logic.PartType
 import com.darkglassd3v.tabreader.logic.Press
+import com.darkglassd3v.tabreader.logic.Progress
 import com.darkglassd3v.tabreader.logic.SectionKind
 import com.darkglassd3v.tabreader.logic.SetlistEntry
 import com.darkglassd3v.tabreader.logic.Step
@@ -95,6 +98,8 @@ private const val DEFAULT_SP = 34f
 private const val MIN_SP = 18f
 private const val MAX_SP = 72f
 private const val TAB_MIN_SP = 11f
+private val StartGreen = Color(0xFF4CAF50)
+private val EndRed = Color(0xFFE53935)
 
 /**
  * Il brano a tutto schermo. Avanti e indietro scorrono di quasi uno schermo (pulsanti in basso,
@@ -147,13 +152,16 @@ fun ViewerScreen(
             onDispose { activity.onTurn = null }
         }
 
-        Column(
-            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
-        ) {
-            Header(entry, index, entries.size, showFont = part?.kind == PartType.CHORDPRO, onBack = onBack) { delta ->
-                fontSp = (fontSp + delta).coerceIn(MIN_SP, MAX_SP)
-                prefs.edit().putFloat(FONT_KEY, fontSp).apply()
-            }
+        val progress = PageTurn.progress(scroll.value, scroll.maxValue, viewport)
+        val (page, pages) = PageTurn.pageOf(scroll.value, scroll.maxValue, viewport)
+        val nextSong = if (progress == Progress.END && hasNext) entries[index + 1].song.title else null
+        val prevEnabled = scroll.value > 0 || hasPrev
+        val nextEnabled = progress != Progress.END || hasNext
+        val onFont: (Float) -> Unit = { delta ->
+            fontSp = (fontSp + delta).coerceIn(MIN_SP, MAX_SP)
+            prefs.edit().putFloat(FONT_KEY, fontSp).apply()
+        }
+        val chart: @Composable ColumnScope.() -> Unit = {
             if (entry.song.parts.size > 1) {
                 Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     entry.song.parts.forEachIndexed { i, p ->
@@ -182,43 +190,85 @@ fun ViewerScreen(
                     }
                 }
             }
-            val atEnd = scroll.value >= scroll.maxValue
-            val (page, pages) = PageTurn.pageOf(scroll.value, scroll.maxValue, viewport)
-            BottomBar(
-                page = "$page/$pages",
-                prevEnabled = scroll.value > 0 || hasPrev,
-                nextSong = if (atEnd && hasNext) entries[index + 1].song.title else null,
-                nextEnabled = !atEnd || hasNext,
-                onTurn = currentTurn,
-            )
+        }
+
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
+        ) {
+            // in orizzontale lo schermo è basso: i pulsanti vanno ai lati, alti quanto lo schermo,
+            // e gli accordi tengono tutta l'altezza che resta sotto una barra in alto di una riga
+            val wide = maxWidth > maxHeight
+            val showFont = part?.kind == PartType.CHORDPRO
+            Column(Modifier.fillMaxSize()) {
+                Header(entry, index, entries.size, showFont, page = if (wide) "$page/$pages" else null, onBack = onBack, onFont = onFont)
+                if (wide) {
+                    Row(Modifier.weight(1f).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
+                        Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
+                        NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
+                    }
+                } else {
+                    chart()
+                    Row(
+                        Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrevButton(prevEnabled, Modifier.weight(1f), currentTurn)
+                        Text("$page/$pages", Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
+                        NextButton(progress, nextSong, nextEnabled, titleLines = 1, Modifier.weight(1.4f), currentTurn)
+                    }
+                }
+            }
         }
     }
 }
 
+/** Titolo e artista; in orizzontale su una riga sola, con il numero di pagina. */
 @Composable
 private fun Header(
     entry: SetlistEntry,
     index: Int,
     count: Int,
     showFont: Boolean,
+    page: String?,
     onBack: () -> Unit,
     onFont: (Float) -> Unit,
 ) {
+    val title = "${index + 1}/$count  ${entry.song.title}"
+    val details = listOf(entry.song.artist, entry.note).filter { it.isNotEmpty() }.joinToString("  ·  ")
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Torna alla scaletta" }) {
             Text("‹", fontSize = 32.sp, color = Color.White)
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                "${index + 1}/$count  ${entry.song.title}",
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val details = listOf(entry.song.artist, entry.note).filter { it.isNotEmpty() }.joinToString("  ·  ")
-            if (details.isNotEmpty()) Text(details, color = Amber, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (page == null) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (details.isNotEmpty()) Text(details, color = Amber, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier.weight(1f, fill = false),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (details.isNotEmpty()) {
+                    Text(
+                        details,
+                        Modifier.weight(0.6f, fill = false).padding(start = 16.dp),
+                        color = Amber,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Text(page, Modifier.padding(horizontal = 12.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
         }
         if (showFont) {
             TextButton(onClick = { onFont(-4f) }) { Text("A−", fontSize = 20.sp, color = Color.White) }
@@ -227,30 +277,48 @@ private fun Header(
     }
 }
 
+@Composable
+private fun PrevButton(enabled: Boolean, modifier: Modifier, onTurn: (Turn, Press) -> Step) {
+    StageButton(Turn.PREV, enabled, Color(0xFF2A2A2A), Color.White, "Brano prima", null, modifier, onTurn) {
+        // se lo spazio non basta (telefono piccolo, caratteri di sistema grandi) va a capo, non si taglia
+        Text("◀ Indietro", fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
 /**
- * Pulsanti grandi in basso. Premere gira pagina; tenere premuto cambia brano. A fine brano
- * «Avanti» dice qual è il prossimo e che per andarci va tenuto premuto.
+ * Premere gira pagina; tenere premuto cambia brano. Il colore dice a che punto è il brano: verde
+ * in cima, giallo mentre si suona, rosso alla fine, quando per passare al prossimo («tieni
+ * premuto ▶ TITOLO») va tenuto premuto.
  */
 @Composable
-private fun BottomBar(page: String, prevEnabled: Boolean, nextSong: String?, nextEnabled: Boolean, onTurn: (Turn, Press) -> Step) {
-    Row(
-        Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StageButton(Turn.PREV, prevEnabled, Color(0xFF2A2A2A), Color.White, "Brano prima", Modifier.weight(1f), onTurn) {
-            // se lo spazio non basta (telefono piccolo, caratteri di sistema grandi) va a capo, non si taglia
-            Text("◀ Indietro", fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        }
-        Text(page, Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
-        StageButton(Turn.NEXT, nextEnabled, Amber, Color.Black, "Brano dopo", Modifier.weight(1.4f), onTurn) {
-            if (nextSong == null) {
-                Text("Avanti ▶", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("tieni premuto", fontSize = 14.sp, maxLines = 1)
-                    Text("▶ $nextSong", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+private fun NextButton(
+    progress: Progress,
+    nextSong: String?,
+    enabled: Boolean,
+    titleLines: Int,
+    modifier: Modifier,
+    onTurn: (Turn, Press) -> Step,
+) {
+    val (background, content, state) = when {
+        nextSong != null -> Triple(EndRed, Color.White, "Fine del brano: tieni premuto")
+        progress == Progress.END -> Triple(Amber, Color.Black, "Fine della scaletta")
+        progress == Progress.START -> Triple(StartGreen, Color.Black, "Inizio del brano")
+        else -> Triple(Amber, Color.Black, "Brano in corso")
+    }
+    StageButton(Turn.NEXT, enabled, background, content, "Brano dopo", state, modifier, onTurn) {
+        if (nextSong == null) {
+            Text("Avanti ▶", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("tieni premuto", fontSize = 14.sp, maxLines = 1)
+                Text(
+                    "▶ $nextSong",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = titleLines,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -265,6 +333,7 @@ private fun StageButton(
     background: Color,
     content: Color,
     holdLabel: String,
+    state: String?,
     modifier: Modifier,
     onTurn: (Turn, Press) -> Step,
     label: @Composable () -> Unit,
@@ -272,6 +341,7 @@ private fun StageButton(
     Box(
         modifier
             .fillMaxHeight()
+            .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier)
             .clip(RoundedCornerShape(50))
             .background(if (enabled) background else Color(0xFF1C1C1C))
             .combinedClickable(

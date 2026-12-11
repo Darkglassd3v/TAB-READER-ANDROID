@@ -201,14 +201,17 @@ fun ViewerScreen(
             val showFont = part?.kind == PartType.CHORDPRO
             Column(Modifier.fillMaxSize()) {
                 Header(entry, index, entries.size, showFont, page = if (wide) "$page/$pages" else null, onBack = onBack, onFont = onFont)
-                if (wide) {
-                    Row(Modifier.weight(1f).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
-                        Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
-                        NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
-                    }
-                } else {
-                    chart()
+                // la scheda resta sempre nello stesso punto: girando il telefono cambiano solo i
+                // pulsanti attorno, e la scheda non si ricarica né torna in cima
+                Row(
+                    Modifier.weight(1f).padding(if (wide) 6.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 0.dp),
+                ) {
+                    if (wide) PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
+                    Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
+                    if (wide) NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
+                }
+                if (!wide) {
                     Row(
                         Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

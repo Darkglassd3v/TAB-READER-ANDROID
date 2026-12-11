@@ -194,6 +194,11 @@ def check_extra(library, songs, problems):
         adb("shell", "settings", "put", "system", "user_rotation", "1")
         time.sleep(2)
         wait_text(song["title"])
+        # in orizzontale «Avanti» sta sul lato destro, alto quanto lo schermo
+        label = "Avanti" if any("Avanti" in t for t, _, _ in screen()) else "tieni premuto"
+        x, _ = wait_text(label)
+        long_side = max(map(int, re.findall(r"\d+", adb("shell", "wm", "size"))[-2:]))
+        assert x > long_side * 0.6, f"in orizzontale «{label}» non sta a destra (x={x} su {long_side})"
         adb("shell", "settings", "put", "system", "user_rotation", "0")
         time.sleep(2)
         wait_text(song["title"])

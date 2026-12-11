@@ -10,6 +10,17 @@ La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
 
+## Novità della versione 0.3.0
+
+- **Il colore di «Avanti» dice a che punto sei del brano.**
+  - Verde: sei in cima al brano.
+  - Giallo: stai suonando, «Avanti» gira pagina.
+  - Rosso: il brano è finito; per passare al prossimo tieni premuto. Il pulsante dice
+    «tieni premuto ▶ TITOLO DEL PROSSIMO». Un brano che sta in uno schermo è subito rosso.
+- **Telefono in orizzontale.** «◀ Indietro» e «Avanti ▶» passano ai lati dello schermo, alti
+  quanto lo schermo, e la barra in alto diventa una riga sola con titolo, artista e pagina:
+  gli accordi hanno tutta l'altezza che resta.
+
 ## Novità della versione 0.2.1
 
 - **Firma stabile: da qui in poi gli aggiornamenti si installano sopra.** Fino alla 0.2.0
@@ -83,8 +94,9 @@ Prima versione, pronta per l'uso dal vivo.
 - **Giro pagina**: pulsanti «◀ Indietro» e «Avanti ▶», tocco sulla metà sinistra o destra
   dello schermo, pedali bluetooth (frecce, PagSu e PagGiù, spazio, invio) e tasti del
   volume. Ogni giro scorre di quasi uno schermo e lascia visibile l'ultima riga come
-  riferimento. Premere gira solo le pagine; tenendo premuto si cambia brano. Alla fine del
-  brano il pulsante mostra il titolo del brano successivo.
+  riferimento. Premere gira solo le pagine; tenendo premuto si cambia brano. «Avanti» è verde
+  in cima al brano, giallo mentre si suona e rosso alla fine, quando mostra il titolo del
+  brano successivo. In orizzontale i pulsanti stanno ai lati dello schermo.
 - **Testo cantato e tablature**: nelle schede il testo cantato è in bianco normale sotto gli
   accordi, le tablature (righe come `G|--3--|`) a caratteri di larghezza fissa e allineate;
   se una tablatura è più larga dello schermo si scorre di lato, o si gira il telefono.
@@ -180,8 +192,9 @@ trovato, avvisa dei brani in scaletta senza file e scrive lo zip da importare, p
    o con il tasto volume giù. Per tornare indietro: «◀ Indietro», metà sinistra, freccia
    sinistra o PagSu del pedale, tasto volume su.
 3. Per passare al brano dopo **tieni premuto** «Avanti ▶» o la metà destra dello schermo,
-   oppure tieni giù il tasto del pedale o il volume giù; il telefono vibra. Alla fine del
-   brano il pulsante dice «tieni premuto ▶ TITOLO DEL PROSSIMO». Per il brano prima tieni
+   oppure tieni giù il tasto del pedale o il volume giù; il telefono vibra. «Avanti» è verde
+   in cima al brano e giallo mentre suoni; alla fine diventa rosso e dice «tieni premuto ▶
+   TITOLO DEL PROSSIMO». Per il brano prima tieni
    premuto «◀ Indietro», la metà sinistra, il tasto indietro del pedale o il volume su.
    Una pressione breve non cambia mai brano.
 4. «A−» e «A+» in alto rimpiccioliscono o ingrandiscono gli accordi; se la riga più lunga

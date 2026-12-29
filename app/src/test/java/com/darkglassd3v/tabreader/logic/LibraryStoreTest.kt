@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -109,5 +110,18 @@ class LibraryStoreTest {
         store.import(zip("library.json" to json, "songs\\a.cho" to "DO"))
 
         assertEquals("DO", store.load()!!.let { it.file(it.library.songs[0].parts[0]) }.readText())
+    }
+
+    @Test
+    fun `se l'import si e interrotto a meta dello scambio torna la libreria di prima`() {
+        val store = LibraryStore(tmp.root)
+        store.import(zip("library.json" to json, "songs/a.cho" to "DO"))
+        // l'app è stata chiusa dopo aver messo da parte la libreria e prima di salvare la nuova
+        assertTrue(File(tmp.root, "library").renameTo(File(tmp.root, "library-old")))
+
+        val loaded = LibraryStore(tmp.root).load()
+
+        assertEquals("DO", loaded?.let { it.file(it.library.songs[0].parts[0]) }?.readText())
+        assertFalse(File(tmp.root, "library-old").exists())
     }
 }

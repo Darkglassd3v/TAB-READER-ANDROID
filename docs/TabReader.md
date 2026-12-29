@@ -10,6 +10,22 @@ La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
 
+## Novità della versione 0.3.1
+
+- **«A−» e «A+» funzionano a ogni tocco.** Prima, se una riga di accordi era già larga quanto
+  lo schermo, il testo veniva ristretto di nuovo e premere non cambiava niente. Ora ogni tocco
+  cambia la grandezza del 10%; se una riga non ci sta più, gli accordi vanno a capo interi.
+  - La grandezza si ricorda **brano per brano**; i brani mai toccati usano quella automatica,
+    che fa stare la riga più lunga nello schermo. La grandezza scelta con le versioni
+    precedenti non vale più.
+  - Tenendo premuto «A−» o «A+» si torna alla grandezza automatica.
+- **Pedale veloce.** Due o tre colpi di seguito avanzano di due o tre pagine: prima quelli dati
+  mentre la pagina scorreva ancora si perdevano in parte.
+- **Non si perde il punto.** Cambiando grandezza o girando il telefono a metà brano, in alto
+  resta la stessa riga.
+- **Testo cantato ingrandito** senza righe che si coprono.
+- **Libreria al sicuro**: se l'app si chiude nel mezzo di un import torna la libreria di prima.
+
 ## Novità della versione 0.3.0
 
 - **Il colore di «Avanti» dice a che punto sei del brano.**
@@ -197,9 +213,9 @@ trovato, avvisa dei brani in scaletta senza file e scrive lo zip da importare, p
    TITOLO DEL PROSSIMO». Per il brano prima tieni
    premuto «◀ Indietro», la metà sinistra, il tasto indietro del pedale o il volume su.
    Una pressione breve non cambia mai brano.
-4. «A−» e «A+» in alto rimpiccioliscono o ingrandiscono gli accordi; se la riga più lunga
-   non ci sta, l'app riduce da sola il testo quanto basta, senza scendere sotto una
-   grandezza leggibile.
+4. L'app sceglie da sola la grandezza che fa stare la riga più lunga nello schermo, senza
+   scendere sotto una misura leggibile. «A−» e «A+» in alto la cambiano del 10% a tocco, per
+   quel brano; tenendo premuto uno dei due si torna alla grandezza automatica.
 5. Se un brano ha più parti (Accordi, Basso, Spartito), scegli la parte con i pulsanti
    sotto il titolo.
 6. Il tasto indietro di Android o «‹» in alto torna alla scaletta.

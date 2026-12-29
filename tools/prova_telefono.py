@@ -145,6 +145,11 @@ def page_label():
     return next((t for t, _, _ in screen() if re.fullmatch(r"\d+/\d+", t)), None)
 
 
+def chart_layout():
+    """Testi della scheda con la loro posizione: cambia se cambia la grandezza."""
+    return [n for n in screen() if n[0] not in ("A+", "A−") and not re.fullmatch(r"\d+/\d+", n[0])]
+
+
 def check_extra(library, songs, problems):
     """Percorsi fuori dalle scalette: ricerca, riapertura, tasti, carattere, rotazione."""
     first = library["bands"][0]["setlists"][0]
@@ -184,10 +189,37 @@ def check_extra(library, songs, problems):
             problems.append(f"tasti volume: pagina {before} poi {after} poi {back}")
         steps.append(f"volume {before}>{after}>{back}")
 
-        # carattere più grande e di nuovo come prima
-        tap_text("A+", exact=True)
-        tap_text("A−", exact=True)
+        # ogni tocco di A+ e A− sposta qualcosa a schermo; tenendo premuto A− torna com'era
+        automatic = chart_layout()
+        for label in ("A+", "A+", "A−", "A−", "A−", "A−"):
+            before = chart_layout()
+            tap_text(label, exact=True)
+            time.sleep(0.8)
+            assert chart_layout() != before, f"{label} non cambia la grandezza"
+        x, y = wait_text("A−", exact=True)
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+        time.sleep(0.8)
+        assert chart_layout() == automatic, "tenendo premuto A− non torna la grandezza automatica"
         steps.append("A+/A-")
+
+        # tre colpi di pedale veloci avanzano di tre pagine e non cambiano brano
+        for _ in range(8):
+            tap_text("A+", exact=True)  # testo grande, così il brano è lungo
+        time.sleep(0.8)
+        total = int(page_label().split("/")[1])
+        adb("shell", "input", "keyevent", *["KEYCODE_DPAD_RIGHT"] * 3)
+        time.sleep(1.5)
+        after = page_label()
+        assert after == f"{min(4, total)}/{total}", f"tre colpi veloci: da 1/{total} a {after}"
+        for _ in range(8):
+            if page_label().startswith("1/"):
+                break
+            adb("shell", "input", "keyevent", "KEYCODE_DPAD_UP")
+            time.sleep(0.8)
+        x, y = wait_text("A−", exact=True)
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+        time.sleep(0.8)
+        steps.append(f"tre colpi veloci {after}")
 
         # orizzontale e di nuovo verticale, il brano resta aperto
         adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")

@@ -18,9 +18,15 @@ class LoadedLibrary(val library: Library, private val root: File) {
  */
 class LibraryStore(private val baseDir: File) {
     private val current = File(baseDir, "library")
+    private val previous = File(baseDir, "library-old")
 
     fun load(): LoadedLibrary? {
         val json = File(current, LibraryJson.FILE_NAME)
+        // app chiusa a metà di un import, fra le due rinomine: si torna alla libreria di prima
+        if (!json.isFile && File(previous, LibraryJson.FILE_NAME).isFile) {
+            current.deleteRecursively()
+            previous.renameTo(current)
+        }
         if (!json.isFile) return null
         return LoadedLibrary(LibraryJson.parse(json.readText()), current)
     }
@@ -34,13 +40,13 @@ class LibraryStore(private val baseDir: File) {
             library.songs.flatMap { it.parts }.forEach { part ->
                 if (!File(root, part.file).isFile) throw LibraryException("Nello zip manca ${part.file}")
             }
-            val old = File(baseDir, "library-old").apply { deleteRecursively() }
-            if (current.exists() && !current.renameTo(old)) throw LibraryException("Non riesco a sostituire la libreria")
+            previous.deleteRecursively()
+            if (current.exists() && !current.renameTo(previous)) throw LibraryException("Non riesco a sostituire la libreria")
             if (!root.renameTo(current)) {
-                old.renameTo(current)
+                previous.renameTo(current)
                 throw LibraryException("Non riesco a salvare la libreria nuova")
             }
-            old.deleteRecursively()
+            previous.deleteRecursively()
             return LoadedLibrary(library, current)
         } catch (e: IOException) {
             throw LibraryException("Lo zip non è leggibile: ${e.message}", e)

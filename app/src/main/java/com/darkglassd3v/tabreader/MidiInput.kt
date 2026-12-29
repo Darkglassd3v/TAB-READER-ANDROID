@@ -27,6 +27,9 @@ class MidiInput(context: Context, private val input: StageInput) {
     private val devices = mutableMapOf<Int, MidiDevice?>()
     private var running = false
 
+    /** Cambia a ogni avvio: un'apertura chiesta prima di una pausa e finita dopo va buttata. */
+    private var session = 0
+
     private val callback = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(info: MidiDeviceInfo) = connect(info)
 
@@ -41,6 +44,7 @@ class MidiInput(context: Context, private val input: StageInput) {
     fun start() {
         if (running || manager == null) return
         running = true
+        session++
         manager.registerDeviceCallback(callback, main)
         manager.devices.forEach(::connect)
     }
@@ -58,19 +62,21 @@ class MidiInput(context: Context, private val input: StageInput) {
         // le porte «di uscita» sono quelle da cui il dispositivo manda i messaggi
         if (!running || info.outputPortCount == 0 || info.id in devices) return
         devices[info.id] = null
+        val asked = session
         try {
-            manager?.openDevice(info, { opened(info, it) }, main)
+            manager?.openDevice(info, { opened(info, it, asked) }, main)
         } catch (e: RuntimeException) {
             Log.w(TAG, "MIDI: non riesco ad aprire ${name(info)}", e)
             devices.remove(info.id)
         }
     }
 
-    private fun opened(info: MidiDeviceInfo, device: MidiDevice?) {
-        // staccato, o app messa da parte, mentre si apriva
-        if (device == null || !running || info.id !in devices) {
+    private fun opened(info: MidiDeviceInfo, device: MidiDevice?, asked: Int) {
+        // staccato, o app messa da parte, mentre si apriva: tenerlo farebbe contare doppio ogni colpo
+        if (!running || asked != session || info.id !in devices) return close(device)
+        if (device == null) {
+            Log.w(TAG, "MIDI: ${name(info)} non si apre")
             devices.remove(info.id)
-            close(device)
             return
         }
         devices[info.id] = device

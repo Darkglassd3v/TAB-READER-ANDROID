@@ -132,6 +132,7 @@ fun ViewerScreen(
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, entries.lastIndex)) }
     val prefs = remember { activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val entry = entries[index]
+    // mai fuori dalla scaletta: più colpi possono arrivare prima che lo schermo si ridisegni
     val goTo: (Int) -> Unit = { index = it.coerceIn(0, entries.lastIndex) }
     val settings = activity.input.settings
     // MIDI collegato o no; niente da dire a chi non lo usa
@@ -163,22 +164,25 @@ fun ViewerScreen(
         val hasNext = index < entries.lastIndex
         val hasPrev = index > 0
 
+        val scrollTo: (Int) -> Unit = { px ->
+            if (px != heading) {
+                heading = px
+                scope.launch {
+                    try {
+                        scroll.animateScrollTo(px)
+                    } finally {
+                        // una pressione più nuova ha già cambiato la meta: resta la sua
+                        if (heading == px) heading = null
+                    }
+                }
+            }
+        }
         val turn: (Turn, Press) -> Step = { t, press ->
             PageTurn.step(t, press, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev, heading).also { step ->
                 when (step) {
-                    is Step.ScrollTo -> if (step.px != heading) {
-                        heading = step.px
-                        scope.launch {
-                            try {
-                                scroll.animateScrollTo(step.px)
-                            } finally {
-                                // una pressione più nuova ha già cambiato la meta: resta la sua
-                                if (heading == step.px) heading = null
-                            }
-                        }
-                    }
-                    Step.NextSong -> index += 1
-                    Step.PrevSong -> index -= 1
+                    is Step.ScrollTo -> scrollTo(step.px)
+                    Step.NextSong -> goTo(index + 1)
+                    Step.PrevSong -> goTo(index - 1)
                     Step.Stay -> Unit
                 }
                 // il telefono vibra quando cambia brano: si sente anche senza guardare
@@ -201,7 +205,7 @@ fun ViewerScreen(
                 Command.PAGE_PREV -> turn(Turn.PREV, Press.TAP)
                 Command.SONG_NEXT -> turn(Turn.NEXT, Press.HOLD)
                 Command.SONG_PREV -> turn(Turn.PREV, Press.HOLD)
-                Command.SONG_TOP -> scope.launch { scroll.animateScrollTo(0) }
+                Command.SONG_TOP -> scrollTo(0)
                 Command.NEXT_PART -> if (entry.song.parts.isNotEmpty()) selectPart((partIndex + 1) % entry.song.parts.size)
                 Command.TEXT_BIGGER -> onPercent(ChartFit.step(percent, up = true))
                 Command.TEXT_SMALLER -> onPercent(ChartFit.step(percent, up = false))

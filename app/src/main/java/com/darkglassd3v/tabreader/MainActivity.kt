@@ -64,8 +64,8 @@ class MainActivity : ComponentActivity() {
         if (handler != null && turn != null) {
             // pagina al rilascio del tasto; tenuto giù, o due pressioni a fine brano, cambia brano
             val press = when (event.action) {
-                KeyEvent.ACTION_DOWN -> keys.down(turn, event.repeatCount)
-                KeyEvent.ACTION_UP -> keys.up(turn, event.eventTime)
+                KeyEvent.ACTION_DOWN -> keys.down(turn, event.repeatCount, event.eventTime - event.downTime)
+                KeyEvent.ACTION_UP -> keys.up(turn, event.eventTime, event.eventTime - event.downTime)
                 else -> null
             }
             if (press != null) keys.stepped(turn, handler(turn, press), event.eventTime)

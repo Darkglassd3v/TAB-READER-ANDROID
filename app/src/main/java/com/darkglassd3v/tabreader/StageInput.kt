@@ -81,7 +81,8 @@ class StageInput(private val prefs: SharedPreferences) {
         val heldMs = event.eventTime - event.downTime
         val press = when (event.action) {
             KeyEvent.ACTION_DOWN -> presses.down(turn, event.repeatCount, heldMs, settings.holdMs)
-            KeyEvent.ACTION_UP -> presses.up(turn, event.eventTime, heldMs, settings.holdMs)
+            // un rilascio annullato da Android non è una pressione
+            KeyEvent.ACTION_UP -> presses.up(turn, event.eventTime, heldMs, settings.holdMs).takeUnless { event.isCanceled }
             else -> null
         }
         if (press != null) presses.stepped(turn, stage.turn(turn, press), event.eventTime)

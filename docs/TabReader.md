@@ -2,13 +2,36 @@
 
 Tab Reader è un lettore Android di accordi e spartiti pensato per il palco. Mentre si suona
 lo schermo resta sempre acceso e alla luminosità massima, le pagine si girano con pulsanti
-grandi, con un tocco sullo schermo, con un pedale bluetooth o con i tasti del volume, e
+grandi, con un tocco sullo schermo, con una pedaliera bluetooth o MIDI o con i tasti del volume, e
 tenendo premuto si passa al brano successivo della scaletta senza tornare all'elenco.
 
 La musica è organizzata in una **libreria**: una o più **bande**, ciascuna con le sue
 **scalette**, e i **brani**. Ogni brano può avere più **parti**: la scheda degli accordi
 (scritta grande e adattata allo schermo del telefono) e uno o più PDF, per esempio la parte
 del basso o lo spartito.
+
+## Novità della versione 0.4.0
+
+- **Qualsiasi pedaliera, bluetooth o MIDI.** Nella home c'è la schermata «Comandi»: tocchi
+  «Impara» accanto a un comando e premi il pedale. Vale per i pedali che si presentano come
+  tastiera (bluetooth o USB) e per quelli MIDI collegati via USB.
+  - Comandi: pagina avanti e indietro, brano dopo e brano prima, inizio del brano, cambia parte,
+    ingrandisci, rimpicciolisci.
+  - I tasti di sempre (frecce, PagSu e PagGiù, spazio, invio, volume) funzionano come prima.
+  - «Program Change apre il brano» sceglie il brano dal numero mandato dalla pedaliera.
+  - Se il cavo MIDI si stacca il visore scrive «MIDI scollegato» in rosso; riattaccandolo
+    riparte da solo.
+  - Il MIDI è stato provato con un dispositivo virtuale, non ancora con una pedaliera vera:
+    provala con calma prima di un concerto.
+- **Tieni premuto più sicuro.** Il brano cambia dopo 0,8 secondi e non più dopo mezzo secondo
+  scarso, così un piede che si attarda sul pedale non cambia brano. In «Comandi» si sceglie fra
+  0,5, 0,8 e 1,2 secondi; vale anche per i pulsanti e per il tocco sullo schermo.
+- **«A−» e «A+» anche sui PDF**, ricordati per ogni PDF. Ingrandito, il PDF si scorre anche di
+  lato.
+- **La tua parte in tutti i brani.** Se scegli una parte in PDF, per esempio «Basso», i brani
+  dopo che ce l'hanno si aprono su quella; tornando agli accordi si torna agli accordi ovunque.
+- **Si riparte da dove si era.** Se Android chiude l'app mentre un brano è aperto, riaprendola
+  si torna a quel brano nella sua scaletta.
 
 ## Novità della versione 0.3.1
 
@@ -132,8 +155,9 @@ Prima versione, pronta per l'uso dal vivo.
 - Un telefono o tablet Android 8.0 o successivo.
 - Per preparare la libreria: un computer con Python 3.9 o successivo (Linux, macOS o
   Windows). Non serve installare altri pacchetti.
-- Facoltativo: un pedale bluetooth per girare pagina che si presenti come tastiera
-  (quasi tutti i modelli per musicisti lo fanno).
+- Facoltativo: una pedaliera. Va bene un pedale bluetooth o USB che si presenti come tastiera
+  (quasi tutti i modelli per girare pagina lo fanno) o una pedaliera MIDI con presa USB; per
+  collegare un cavo USB serve di solito un adattatore OTG e un telefono che lo accetti.
 
 ## Scaricare e installare l'app (Android)
 
@@ -215,9 +239,10 @@ trovato, avvisa dei brani in scaletta senza file e scrive lo zip da importare, p
    Una pressione breve non cambia mai brano.
 4. L'app sceglie da sola la grandezza che fa stare la riga più lunga nello schermo, senza
    scendere sotto una misura leggibile. «A−» e «A+» in alto la cambiano del 10% a tocco, per
-   quel brano; tenendo premuto uno dei due si torna alla grandezza automatica.
+   quel brano; tenendo premuto uno dei due si torna alla grandezza automatica. Sui PDF
+   funzionano allo stesso modo, e il PDF ingrandito si scorre anche di lato.
 5. Se un brano ha più parti (Accordi, Basso, Spartito), scegli la parte con i pulsanti
-   sotto il titolo.
+   sotto il titolo. Una parte in PDF resta scelta anche nei brani dopo che ce l'hanno.
 6. Il tasto indietro di Android o «‹» in alto torna alla scaletta.
 
 Colori delle parti del brano (si riconoscono anche scritti in inglese o con un numero, per
@@ -238,7 +263,9 @@ esempio «Chorus», «Bridge 2», «RIT (x2)»):
 Per avere il colore, nella scheda Word scrivi il nome della parte su una riga da sola, per
 esempio `RIFF` o `CHORUS`.
 
-## Collegare un pedale bluetooth
+## Collegare una pedaliera
+
+### Pedale bluetooth
 
 1. Accendi il pedale in modalità di abbinamento (vedi il suo manuale).
 2. Sul telefono: Impostazioni › Dispositivi connessi › Associa nuovo dispositivo, scegli il
@@ -247,6 +274,33 @@ esempio `RIFF` o `CHORUS`.
    modalità, scegli quella con le frecce o con PagSu e PagGiù.
 4. Per cambiare brano tieni giù il tasto. Se il tuo pedale non cambia brano tenendolo giù
    (alcuni mandano un solo tasto comunque), a fine brano premilo due volte di seguito.
+
+### Pedaliera MIDI via USB
+
+1. Collega la pedaliera al telefono con il cavo USB, se serve con un adattatore OTG. Se la
+   pedaliera non è alimentata dal telefono, usa il suo alimentatore.
+2. Nella home tocca **Comandi**: in alto deve comparire «MIDI collegato» con il suo nome.
+3. Insegna i comandi come spiegato qui sotto.
+4. Mentre suoni, in alto nel visore «MIDI» verde vuol dire collegata, «MIDI scollegato» rosso
+   vuol dire che il cavo si è staccato.
+
+### Insegnare i comandi
+
+1. Nella home tocca **Comandi**.
+2. Tocca «Impara» accanto al comando, per esempio «Brano dopo», e premi il pedale. Sotto il
+   comando compare quello che ha mandato. Un comando può avere più pedali; un pedale fa un
+   comando solo.
+3. «Togli» cancella i pedali imparati per quel comando.
+
+Con due soli pedali conviene insegnare «Pagina avanti» e «Pagina indietro»: per cambiare brano si
+tiene giù il pedale bluetooth, mentre con il MIDI si preme due volte di seguito a fine brano.
+
+Se qualcosa non va, guarda «Ultimo segnale ricevuto» in alto nella schermata «Comandi»:
+
+- resta «nessuno»: il pedale non arriva all'app; controlla abbinamento, cavo o adattatore;
+- il pedale funziona un colpo sì e uno no: accendi «Pedale MIDI a interruttore»;
+- la pedaliera manda Program Change: accendi «Program Change apre il brano» per scegliere il
+  brano dal numero, oppure insegna i singoli messaggi con «Impara».
 
 ## Aggiornare l'app
 

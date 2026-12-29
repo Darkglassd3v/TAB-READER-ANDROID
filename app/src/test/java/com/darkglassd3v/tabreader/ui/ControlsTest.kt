@@ -243,4 +243,18 @@ class ControlsTest {
             compose.onNodeWithText("1/3  UNO").assertDoesNotExist()
         }
     }
+
+    @Test
+    fun `colpi doppi vicino alla fine della scaletta si fermano all'ultimo brano`() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            app.set(ControlSettings().learn(Trigger.note(1, 40), Command.SONG_NEXT).learn(Trigger.note(1, 41), Command.SONG_PREV))
+            openFirstSong()
+            app.nextSong()
+            // arrivano tutti prima che lo schermo si ridisegni
+            app.midi(MidiMessage.NoteOn(1, 40, 90), MidiMessage.NoteOn(1, 40, 90), MidiMessage.NoteOn(1, 40, 90))
+            compose.onNodeWithText("3/3  TRE").assertExists()
+            app.midi(*Array(5) { MidiMessage.NoteOn(1, 41, 90) })
+            compose.onNodeWithText("1/3  UNO").assertExists()
+        }
+    }
 }

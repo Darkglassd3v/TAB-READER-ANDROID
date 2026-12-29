@@ -35,9 +35,19 @@ object PageTurn {
 
     /**
      * La pressione breve gira solo le pagine e non cambia mai brano: a fine brano resta ferma.
-     * Il brano cambia solo tenendo premuto, in qualsiasi punto del brano.
+     * Il brano cambia solo tenendo premuto, in qualsiasi punto del brano. Se la pagina sta ancora
+     * scorrendo, [heading] è il punto dove sta andando: le pressioni veloci si sommano.
      */
-    fun step(turn: Turn, press: Press, scroll: Int, max: Int, viewport: Int, hasNext: Boolean, hasPrev: Boolean): Step {
+    fun step(
+        turn: Turn,
+        press: Press,
+        scroll: Int,
+        max: Int,
+        viewport: Int,
+        hasNext: Boolean,
+        hasPrev: Boolean,
+        heading: Int? = null,
+    ): Step {
         if (press == Press.HOLD) {
             return when (turn) {
                 Turn.NEXT -> if (hasNext) Step.NextSong else Step.Stay
@@ -46,10 +56,23 @@ object PageTurn {
         }
         if (!measured(max, viewport)) return Step.Stay
         val page = (viewport * PAGE).roundToInt().coerceAtLeast(1)
+        val from = heading ?: scroll
+        // in fondo o in cima; se ci si sta ancora arrivando non è una pressione rimasta ferma
+        val edge = if (heading == null) Step.Stay else Step.ScrollTo(heading)
         return when (turn) {
-            Turn.NEXT -> if (scroll < max) Step.ScrollTo(minOf(max, scroll + page)) else Step.Stay
-            Turn.PREV -> if (scroll > 0) Step.ScrollTo(maxOf(0, scroll - page)) else Step.Stay
+            Turn.NEXT -> if (from < max) Step.ScrollTo(minOf(max, from + page)) else edge
+            Turn.PREV -> if (from > 0) Step.ScrollTo(maxOf(0, from - page)) else edge
         }
+    }
+
+    /**
+     * Dove scorrere quando il brano cambia altezza (altra grandezza del testo, telefono girato)
+     * perché in alto resti la stessa riga.
+     */
+    fun rescale(scroll: Int, max: Int, viewport: Int, newMax: Int, newViewport: Int): Int {
+        if (!measured(max, viewport) || !measured(newMax, newViewport)) return scroll
+        val moved = scroll.toDouble() * (newMax + newViewport) / (max + viewport)
+        return moved.roundToInt().coerceIn(0, newMax)
     }
 
     /** Pagina attuale e totale, contate a giri di pagina dall'inizio. */

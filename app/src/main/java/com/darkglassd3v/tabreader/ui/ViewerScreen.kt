@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -39,15 +41,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,7 +74,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.darkglassd3v.tabreader.MainActivity
 import com.darkglassd3v.tabreader.logic.Chart
@@ -93,18 +99,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val PREFS = "viewer"
-private const val FONT_KEY = "chordFontSp"
+private const val PERCENT_KEY = "chartPercent."
 private const val DEFAULT_SP = 34f
 private const val MIN_SP = 18f
-private const val MAX_SP = 72f
 private const val TAB_MIN_SP = 11f
+
+/** In proporzione ai caratteri: quella del tema è fissa e ingrandendo le righe si coprono. */
+private val LINE_HEIGHT = 1.25.em
 private val StartGreen = Color(0xFF4CAF50)
 private val EndRed = Color(0xFFE53935)
 
 /**
- * Il brano a tutto schermo. Avanti e indietro scorrono di quasi uno schermo (pulsanti in basso,
- * tocco sulla metà destra o sinistra, pedale bluetooth, tasti del volume); alla fine del brano
- * «Avanti» passa al brano dopo della scaletta.
+ * Il brano a tutto schermo. Avanti e indietro scorrono di quasi uno schermo (pulsanti in basso o
+ * ai lati, tocco sulla metà destra o sinistra, pedale bluetooth, tasti del volume); tenendo
+ * premuto si passa al brano dopo o a quello prima della scaletta.
  */
 @Composable
 fun ViewerScreen(
@@ -116,7 +124,6 @@ fun ViewerScreen(
 ) {
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, entries.lastIndex)) }
     val prefs = remember { activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var fontSp by remember { mutableFloatStateOf(prefs.getFloat(FONT_KEY, DEFAULT_SP)) }
     val entry = entries[index]
 
     DisposableEffect(Unit) {
@@ -129,15 +136,27 @@ fun ViewerScreen(
         val part = entry.song.parts.getOrNull(partIndex)
         val scroll = key(partIndex) { rememberScrollState() }
         var viewport by remember { mutableIntStateOf(0) }
+        var heading by remember { mutableStateOf<Int?>(null) }
+        var percent by remember { mutableIntStateOf(prefs.getInt(PERCENT_KEY + entry.song.id, ChartFit.AUTO_PERCENT)) }
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
         val hasNext = index < entries.lastIndex
         val hasPrev = index > 0
 
         val turn: (Turn, Press) -> Step = { t, press ->
-            PageTurn.step(t, press, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev).also { step ->
+            PageTurn.step(t, press, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev, heading).also { step ->
                 when (step) {
-                    is Step.ScrollTo -> scope.launch { scroll.animateScrollTo(step.px) }
+                    is Step.ScrollTo -> if (step.px != heading) {
+                        heading = step.px
+                        scope.launch {
+                            try {
+                                scroll.animateScrollTo(step.px)
+                            } finally {
+                                // una pressione più nuova ha già cambiato la meta: resta la sua
+                                if (heading == step.px) heading = null
+                            }
+                        }
+                    }
                     Step.NextSong -> index += 1
                     Step.PrevSong -> index -= 1
                     Step.Stay -> Unit
@@ -152,14 +171,16 @@ fun ViewerScreen(
             onDispose { activity.onTurn = null }
         }
 
+        LaunchedEffect(scroll) { keepPlace(scroll) }
+
         val progress = PageTurn.progress(scroll.value, scroll.maxValue, viewport)
         val (page, pages) = PageTurn.pageOf(scroll.value, scroll.maxValue, viewport)
         val nextSong = if (progress == Progress.END && hasNext) entries[index + 1].song.title else null
         val prevEnabled = scroll.value > 0 || hasPrev
         val nextEnabled = progress != Progress.END || hasNext
-        val onFont: (Float) -> Unit = { delta ->
-            fontSp = (fontSp + delta).coerceIn(MIN_SP, MAX_SP)
-            prefs.edit().putFloat(FONT_KEY, fontSp).apply()
+        val onPercent: (Int) -> Unit = {
+            percent = it
+            prefs.edit().putInt(PERCENT_KEY + entry.song.id, it).apply()
         }
         val chart: @Composable ColumnScope.() -> Unit = {
             if (entry.song.parts.size > 1) {
@@ -185,8 +206,10 @@ fun ViewerScreen(
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     when {
                         part == null -> Message("Questo brano non ha ancora file.")
-                        part.kind == PartType.CHORDPRO -> ChartView(loaded.file(part), fontSp)
-                        else -> PdfPages(loaded.file(part))
+                        // una parte nuova parte da zero: mentre si carica non resta a schermo quella di prima
+                        else -> key(partIndex) {
+                            if (part.kind == PartType.CHORDPRO) ChartView(loaded.file(part), percent) else PdfPages(loaded.file(part))
+                        }
                     }
                 }
             }
@@ -198,9 +221,9 @@ fun ViewerScreen(
             // in orizzontale lo schermo è basso: i pulsanti vanno ai lati, alti quanto lo schermo,
             // e gli accordi tengono tutta l'altezza che resta sotto una barra in alto di una riga
             val wide = maxWidth > maxHeight
-            val showFont = part?.kind == PartType.CHORDPRO
+            val fontPercent = percent.takeIf { part?.kind == PartType.CHORDPRO }
             Column(Modifier.fillMaxSize()) {
-                Header(entry, index, entries.size, showFont, page = if (wide) "$page/$pages" else null, onBack = onBack, onFont = onFont)
+                Header(entry, index, entries.size, fontPercent, page = if (wide) "$page/$pages" else null, onBack = onBack, onPercent = onPercent)
                 // la scheda resta sempre nello stesso punto: girando il telefono cambiano solo i
                 // pulsanti attorno, e la scheda non si ricarica né torna in cima
                 Row(
@@ -227,16 +250,31 @@ fun ViewerScreen(
     }
 }
 
+/** Quando il brano cambia altezza (A−, A+, telefono girato) in alto resta la stessa riga. */
+private suspend fun keepPlace(scroll: ScrollState) {
+    var last = Triple(scroll.value, scroll.maxValue, scroll.viewportSize)
+    snapshotFlow { Triple(scroll.value, scroll.maxValue, scroll.viewportSize) }.collect { now ->
+        val (value, max, viewport) = last
+        last = now
+        if (now.second == max && now.third == viewport) return@collect
+        val px = PageTurn.rescale(value, max, viewport, now.second, now.third)
+        if (px != now.first) {
+            last = now.copy(first = px)
+            scroll.scrollTo(px)
+        }
+    }
+}
+
 /** Titolo e artista; in orizzontale su una riga sola, con il numero di pagina. */
 @Composable
 private fun Header(
     entry: SetlistEntry,
     index: Int,
     count: Int,
-    showFont: Boolean,
+    fontPercent: Int?,
     page: String?,
     onBack: () -> Unit,
-    onFont: (Float) -> Unit,
+    onPercent: (Int) -> Unit,
 ) {
     val title = "${index + 1}/$count  ${entry.song.title}"
     val details = listOf(entry.song.artist, entry.note).filter { it.isNotEmpty() }.joinToString("  ·  ")
@@ -273,10 +311,33 @@ private fun Header(
             }
             Text(page, Modifier.padding(horizontal = 12.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
         }
-        if (showFont) {
-            TextButton(onClick = { onFont(-4f) }) { Text("A−", fontSize = 20.sp, color = Color.White) }
-            TextButton(onClick = { onFont(4f) }) { Text("A+", fontSize = 24.sp, color = Color.White) }
+        if (fontPercent != null) {
+            FontButton("A−", 20.sp, "Testo più piccolo", fontPercent, ChartFit.step(fontPercent, up = false), onPercent)
+            FontButton("A+", 24.sp, "Testo più grande", fontPercent, ChartFit.step(fontPercent, up = true), onPercent)
         }
+    }
+}
+
+/** A− o A+: un tocco cambia la grandezza di un passo, tenendo premuto torna quella automatica. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FontButton(label: String, size: TextUnit, action: String, percent: Int, next: Int, onPercent: (Int) -> Unit) {
+    Box(
+        Modifier
+            .size(52.dp)
+            .semantics { stateDescription = "$percent%" }
+            .clip(RoundedCornerShape(50))
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = action,
+                onLongClickLabel = "Grandezza automatica",
+                onLongClick = { onPercent(ChartFit.AUTO_PERCENT) },
+                onClick = { onPercent(next) },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        // grigio al limite: un altro tocco non cambia niente
+        Text(label, fontSize = size, fontWeight = FontWeight.Bold, color = if (next == percent) Color.Gray else Color.White, maxLines = 1)
     }
 }
 
@@ -368,10 +429,13 @@ private fun Message(text: String) {
     Text(text, Modifier.padding(24.dp), color = Color.White, fontSize = 20.sp)
 }
 
-/** Scheda accordi: la riga più lunga sta in una riga sola finché il testo resta leggibile. */
+/**
+ * Scheda accordi: con la grandezza automatica la riga più lunga sta in una riga sola finché il
+ * testo resta leggibile; [percent] è la scelta fatta con A− e A+.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChartView(file: File, preferredSp: Float) {
+private fun ChartView(file: File, percent: Int) {
     val chart by produceState<Result<Chart>?>(null, file) {
         value = withContext(Dispatchers.IO) { runCatching { ChordPro.parse(file.readText()) } }
     }
@@ -382,22 +446,23 @@ private fun ChartView(file: File, preferredSp: Float) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         val available = constraints.maxWidth.toFloat()
         val gapEm = 0.7f
-        val style = TextStyle(fontSize = preferredSp.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        val widest = remember(c, preferredSp, available, density) {
-            val gap = with(density) { (preferredSp * gapEm).sp.toPx() }
+        val style = TextStyle(fontSize = DEFAULT_SP.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        val widest = remember(c, density) {
+            val gap = with(density) { (DEFAULT_SP * gapEm).sp.toPx() }
             c.lines.filterIsInstance<ChartLine.Chords>().maxOfOrNull { line ->
                 line.tokens.sumOf { measurer.measure(it, style).size.width } + gap * (line.tokens.size - 1)
             } ?: 0f
         }
-        val sp = ChartFit.fontSize(preferredSp, widest, available, MIN_SP)
+        val automatic = ChartFit.fontSize(DEFAULT_SP, widest, available, MIN_SP)
+        val sp = ChartFit.scaled(automatic, percent)
         val gapDp = with(density) { (sp * gapEm).sp.toDp() }
         // tablature: carattere a larghezza fissa, grande quanto basta perché la riga più lunga
         // stia nello schermo; sotto TAB_MIN_SP si scorre di lato invece di rimpicciolire ancora
-        val tabStyle = TextStyle(fontSize = (sp * 0.6f).sp, fontFamily = FontFamily.Monospace, color = Color.White)
-        val widestTab = remember(c, sp, density) {
+        val tabStyle = TextStyle(fontSize = (automatic * 0.6f).sp, fontFamily = FontFamily.Monospace, color = Color.White)
+        val widestTab = remember(c, automatic, density) {
             c.lines.filterIsInstance<ChartLine.Tab>().maxOfOrNull { measurer.measure(it.text, tabStyle).size.width }?.toFloat() ?: 0f
         }
-        val tabSp = ChartFit.fontSize(sp * 0.6f, widestTab, available, TAB_MIN_SP)
+        val tabSp = ChartFit.scaled(ChartFit.fontSize(automatic * 0.6f, widestTab, available, TAB_MIN_SP), percent)
         Column {
             groupTabs(c.lines).forEach { block ->
                 when (block) {
@@ -410,7 +475,7 @@ private fun ChartView(file: File, preferredSp: Float) {
                     is ChartLine.Chords -> FlowRow(horizontalArrangement = Arrangement.spacedBy(gapDp)) {
                         block.tokens.forEach { Text(it, style = style.copy(fontSize = sp.sp)) }
                     }
-                    is ChartLine.Lyrics -> Text(block.text, color = Color(0xFFE0E0E0), fontSize = (sp * 0.75f).sp)
+                    is ChartLine.Lyrics -> Text(block.text, color = Color(0xFFE0E0E0), fontSize = (sp * 0.75f).sp, lineHeight = LINE_HEIGHT)
                     ChartLine.Blank -> Spacer(Modifier.height((sp * 0.5f).dp))
                 }
             }
@@ -438,7 +503,7 @@ private fun sectionColor(kind: SectionKind): Color? = when (kind) {
 private fun SectionLabel(text: String, sp: Float) {
     val color = sectionColor(SectionKind.of(text))
     if (color == null) {
-        Text(text, Modifier.padding(top = (sp * 0.4f).dp), color = Color(0xFFBDBDBD), fontSize = (sp * 0.6f).sp)
+        Text(text, Modifier.padding(top = (sp * 0.4f).dp), color = Color(0xFFBDBDBD), fontSize = (sp * 0.6f).sp, lineHeight = LINE_HEIGHT)
         return
     }
     Text(
@@ -450,6 +515,7 @@ private fun SectionLabel(text: String, sp: Float) {
         color = Color.Black,
         fontSize = (sp * 0.7f).sp,
         fontWeight = FontWeight.Black,
+        lineHeight = LINE_HEIGHT,
     )
 }
 

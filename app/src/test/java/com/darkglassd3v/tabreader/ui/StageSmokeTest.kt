@@ -97,8 +97,8 @@ class StageSmokeTest {
     private fun key(scenario: ActivityScenario<MainActivity>, code: Int, time: Long, held: Boolean = false) {
         scenario.onActivity {
             it.dispatchKeyEvent(KeyEvent(time, time, KeyEvent.ACTION_DOWN, code, 0))
-            if (held) it.dispatchKeyEvent(KeyEvent(time, time + 500, KeyEvent.ACTION_DOWN, code, 1))
-            it.dispatchKeyEvent(KeyEvent(time, time + if (held) 600 else 50, KeyEvent.ACTION_UP, code, 0))
+            if (held) it.dispatchKeyEvent(KeyEvent(time, time + 900, KeyEvent.ACTION_DOWN, code, 1))
+            it.dispatchKeyEvent(KeyEvent(time, time + if (held) 950 else 50, KeyEvent.ACTION_UP, code, 0))
         }
     }
 
@@ -118,7 +118,7 @@ class StageSmokeTest {
             compose.onNodeWithText("tieni premuto").assertExists()
             compose.onNodeWithText("▶ SECONDO").performClick()
             compose.onNodeWithText("1/2  PRIMO").assertExists()
-            compose.onNodeWithText("▶ SECONDO").performTouchInput { longClick() }
+            compose.onNodeWithText("▶ SECONDO").performTouchInput { longClick(durationMillis = 1_000) }
             compose.onNodeWithText("2/2  SECONDO").assertExists()
 
             // pedale bluetooth: una pressione in cima al brano non torna indietro, tenuto giù sì
@@ -210,7 +210,7 @@ class StageSmokeTest {
                 before = now
             }
             // tenendo premuto A− si torna alla misura automatica
-            compose.onNodeWithText("A−").performTouchInput { longClick() }
+            compose.onNodeWithText("A−").performTouchInput { longClick(durationMillis = 1_000) }
             assertEquals(automatic, textHeight("Bbmaj7"), 0.01f)
         }
     }
@@ -315,7 +315,7 @@ class StageSmokeTest {
         installLibrary()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(null, activity.onTurn)
+                assertEquals(null, activity.input.stage)
             }
         }
     }

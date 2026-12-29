@@ -75,6 +75,14 @@ def main(apk, zip_path):
         pedal("--es", "hex", "B0147FB01400")
         wait_text(header(2), exact=True, timeout=5)
         steps.append("staccato e riattaccato")
+
+        # app messa da parte e riaperta in fretta: un colpo resta un colpo solo
+        for _ in range(4):
+            adb("shell", f"input keyevent KEYCODE_HOME; am start -n {PKG}/.MainActivity")
+        wait_text("MIDI", exact=True, timeout=10)
+        pedal("--es", "hex", "B0147FB01400")
+        wait_text(header(3), exact=True, timeout=5)
+        steps.append("riaperta in fretta")
     except AssertionError as e:
         print(f"PROBLEMA dopo {steps}: {e}")
         return 1

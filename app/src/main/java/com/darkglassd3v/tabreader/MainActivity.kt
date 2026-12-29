@@ -1,5 +1,6 @@
 package com.darkglassd3v.tabreader
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -14,11 +15,6 @@ import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.darkglassd3v.tabreader.logic.KeyPresses
-import com.darkglassd3v.tabreader.logic.PageTurn
-import com.darkglassd3v.tabreader.logic.Press
-import com.darkglassd3v.tabreader.logic.Step
-import com.darkglassd3v.tabreader.logic.Turn
 import com.darkglassd3v.tabreader.ui.TabReaderApp
 
 class MainActivity : ComponentActivity() {
@@ -26,9 +22,8 @@ class MainActivity : ComponentActivity() {
     /** Zip arrivato da «Apri con» o «Condividi», in attesa di essere importato. */
     val incomingZip = mutableStateOf<Uri?>(null)
 
-    /** Chi gira pagina quando arriva un tasto del pedale o del volume: solo il visore aperto. */
-    var onTurn: ((Turn, Press) -> Step)? = null
-    private val keys = KeyPresses()
+    /** Pedali, tasti del volume e MIDI. */
+    val input by lazy { StageInput(getSharedPreferences(StageInput.PREFS, Context.MODE_PRIVATE)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,21 +53,7 @@ class MainActivity : ComponentActivity() {
         if (uri != null) incomingZip.value = uri
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val handler = onTurn
-        val turn = PageTurn.forKey(event.keyCode)
-        if (handler != null && turn != null) {
-            // pagina al rilascio del tasto; tenuto giù, o due pressioni a fine brano, cambia brano
-            val press = when (event.action) {
-                KeyEvent.ACTION_DOWN -> keys.down(turn, event.repeatCount, event.eventTime - event.downTime)
-                KeyEvent.ACTION_UP -> keys.up(turn, event.eventTime, event.eventTime - event.downTime)
-                else -> null
-            }
-            if (press != null) keys.stepped(turn, handler(turn, press), event.eventTime)
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = input.key(event) || super.dispatchKeyEvent(event)
 
     /** Nel visore le barre di sistema spariscono; si riaprono trascinando dal bordo. */
     fun setStageMode(on: Boolean) {

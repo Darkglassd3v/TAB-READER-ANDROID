@@ -3,22 +3,25 @@ package com.darkglassd3v.tabreader.ui
 import android.content.Context
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.darkglassd3v.tabreader.MainActivity
+import com.darkglassd3v.tabreader.logic.Command
 import com.darkglassd3v.tabreader.logic.ControlSettings
 import com.darkglassd3v.tabreader.logic.MidiMessage
 import com.darkglassd3v.tabreader.logic.MidiPresses
+import com.darkglassd3v.tabreader.logic.Trigger
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +77,7 @@ class ControlsTest {
     private fun ActivityScenario<MainActivity>.set(settings: ControlSettings) = onActivity { it.input.update(settings) }
 
     private fun learn(command: String) {
-        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasContentDescription("Impara $command"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Impara $command"))
         compose.onNodeWithContentDescription("Impara $command").performClick()
         compose.onNodeWithText("Premi il pedale", substring = true).assertIsDisplayed()
     }
@@ -93,7 +96,8 @@ class ControlsTest {
             compose.onNodeWithText("Comandi").performClick()
             learn("Brano dopo")
             app.key(KeyEvent.KEYCODE_F5)
-            compose.onNodeWithText("Tasto F5").assertExists()
+            // Robolectric non sa il nome dei tasti e mette il numero: vale lo stesso testo dell'app
+            compose.onNodeWithText(Trigger.key(KeyEvent.KEYCODE_F5).label).assertExists()
         }
         ActivityScenario.launch(MainActivity::class.java).use { app ->
             openFirstSong()
@@ -131,7 +135,7 @@ class ControlsTest {
             compose.onNodeWithText("Premi il pedale", substring = true).assertDoesNotExist()
             // la schermata resta aperta: si è annullato solo l'ascolto
             compose.onNodeWithContentDescription("Impara Pagina avanti").assertExists()
-            compose.onAllNodesWithText("Tasto BACK").fetchSemanticsNodes().let { assert(it.isEmpty()) }
+            app.onActivity { assertEquals(ControlSettings(), it.input.settings) }
         }
     }
 
@@ -152,7 +156,7 @@ class ControlsTest {
     @Test
     fun `cambia parte passa alla prossima e poi torna alla prima`() {
         ActivityScenario.launch(MainActivity::class.java).use { app ->
-            app.set(ControlSettings().learn(com.darkglassd3v.tabreader.logic.Trigger.note(1, 40), com.darkglassd3v.tabreader.logic.Command.NEXT_PART))
+            app.set(ControlSettings().learn(Trigger.note(1, 40), Command.NEXT_PART))
             openFirstSong()
             app.midi(MidiMessage.NoteOn(1, 40, 90))
             waitFor("Am")
@@ -168,7 +172,7 @@ class ControlsTest {
             openFirstSong()
             app.key(KeyEvent.KEYCODE_PAGE_DOWN, time = 10_000, heldMs = 900)
             compose.onNodeWithText("1/3  UNO").assertExists()
-            compose.onNodeWithText("▶ DUE").performTouchInput { longClick(durationMillis = 900) }
+            compose.onNodeWithText("▶ DUE").performTouchInput { down(center); advanceEventTime(900); up() }
             compose.onNodeWithText("1/3  UNO").assertExists()
             app.key(KeyEvent.KEYCODE_PAGE_DOWN, time = 20_000, heldMs = 1300)
             compose.onNodeWithText("2/3  DUE").assertExists()

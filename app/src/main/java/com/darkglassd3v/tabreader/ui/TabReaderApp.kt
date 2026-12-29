@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 
 private sealed interface Screen {
     data object Home : Screen
+    data object Controls : Screen
     data class Songs(val title: String, val subtitle: String, val entries: List<SetlistEntry>?) : Screen
     data class Viewer(val entries: List<SetlistEntry>, val index: Int) : Screen
 }
@@ -138,6 +139,7 @@ fun TabReaderApp(activity: MainActivity) {
                 onImport = { picker.launch(ZIP_TYPES) },
                 onOpen = { stack.add(it) },
             )
+            Screen.Controls -> ControlsScreen(activity.input, onBack = { stack.removeAt(stack.lastIndex) })
             is Screen.Songs -> SongsScreen(
                 library = loaded?.library ?: Library(),
                 screen = screen,
@@ -170,7 +172,10 @@ private fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Tab Reader ${BuildConfig.VERSION_NAME}") },
-                actions = { if (library != null) TextButton(onClick = onImport, enabled = !busy) { Text("Importa") } },
+                actions = {
+                    TextButton(onClick = { onOpen(Screen.Controls) }) { Text("Comandi") }
+                    if (library != null) TextButton(onClick = onImport, enabled = !busy) { Text("Importa") }
+                },
             )
         },
     ) { padding ->

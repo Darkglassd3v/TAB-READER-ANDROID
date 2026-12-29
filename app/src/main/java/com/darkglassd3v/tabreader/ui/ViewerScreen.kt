@@ -64,6 +64,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,10 +81,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.darkglassd3v.tabreader.MainActivity
+import com.darkglassd3v.tabreader.Stage
 import com.darkglassd3v.tabreader.logic.Chart
 import com.darkglassd3v.tabreader.logic.ChartFit
 import com.darkglassd3v.tabreader.logic.ChartLine
 import com.darkglassd3v.tabreader.logic.ChordPro
+import com.darkglassd3v.tabreader.logic.Command
 import com.darkglassd3v.tabreader.logic.LoadedLibrary
 import com.darkglassd3v.tabreader.logic.MarginCrop
 import com.darkglassd3v.tabreader.logic.PageTurn
@@ -125,6 +129,14 @@ fun ViewerScreen(
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, entries.lastIndex)) }
     val prefs = remember { activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val entry = entries[index]
+    val goTo: (Int) -> Unit = { index = it.coerceIn(0, entries.lastIndex) }
+    val settings = activity.input.settings
+    // MIDI collegato o no; niente da dire a chi non lo usa
+    val midi = when {
+        activity.input.midiDevices.isNotEmpty() -> true
+        settings.usesMidi -> false
+        else -> null
+    }
 
     DisposableEffect(Unit) {
         activity.setStageMode(true)
@@ -167,9 +179,33 @@ fun ViewerScreen(
             }
         }
         val currentTurn by rememberUpdatedState(turn)
+        val onPercent: (Int) -> Unit = {
+            percent = it
+            prefs.edit().putInt(PERCENT_KEY + entry.song.id, it).apply()
+        }
+        val run: (Command) -> Unit = { command ->
+            when (command) {
+                Command.PAGE_NEXT -> turn(Turn.NEXT, Press.TAP)
+                Command.PAGE_PREV -> turn(Turn.PREV, Press.TAP)
+                Command.SONG_NEXT -> turn(Turn.NEXT, Press.HOLD)
+                Command.SONG_PREV -> turn(Turn.PREV, Press.HOLD)
+                Command.SONG_TOP -> scope.launch { scroll.animateScrollTo(0) }
+                Command.NEXT_PART -> if (entry.song.parts.isNotEmpty()) partIndex = (partIndex + 1) % entry.song.parts.size
+                Command.TEXT_BIGGER -> onPercent(ChartFit.step(percent, up = true))
+                Command.TEXT_SMALLER -> onPercent(ChartFit.step(percent, up = false))
+            }
+        }
+        val currentRun by rememberUpdatedState(run)
         DisposableEffect(Unit) {
-            activity.onTurn = { t, press -> currentTurn(t, press) }
-            onDispose { activity.onTurn = null }
+            val stage = object : Stage {
+                override val songCount get() = entries.size
+                override fun turn(turn: Turn, press: Press) = currentTurn(turn, press)
+                override fun run(command: Command) = currentRun(command)
+                override fun openSong(index: Int) = goTo(index)
+            }
+            activity.input.stage = stage
+            // un altro brano può essersi già messo al suo posto
+            onDispose { if (activity.input.stage === stage) activity.input.stage = null }
         }
 
         LaunchedEffect(scroll) { keepPlace(scroll) }
@@ -179,10 +215,6 @@ fun ViewerScreen(
         val nextSong = if (progress == Progress.END && hasNext) entries[index + 1].song.title else null
         val prevEnabled = scroll.value > 0 || hasPrev
         val nextEnabled = progress != Progress.END || hasNext
-        val onPercent: (Int) -> Unit = {
-            percent = it
-            prefs.edit().putInt(PERCENT_KEY + entry.song.id, it).apply()
-        }
         val chart: @Composable ColumnScope.() -> Unit = {
             if (entry.song.parts.size > 1) {
                 Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,34 +248,43 @@ fun ViewerScreen(
             }
         }
 
-        BoxWithConstraints(
-            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
-        ) {
-            // in orizzontale lo schermo è basso: i pulsanti vanno ai lati, alti quanto lo schermo,
-            // e gli accordi tengono tutta l'altezza che resta sotto una barra in alto di una riga
-            val wide = maxWidth > maxHeight
-            val fontPercent = percent.takeIf { part?.kind == PartType.CHORDPRO }
-            Column(Modifier.fillMaxSize()) {
-                Header(entry, index, entries.size, fontPercent, page = if (wide) "$page/$pages" else null, onBack = onBack, onPercent = onPercent)
-                // la scheda resta sempre nello stesso punto: girando il telefono cambiano solo i
-                // pulsanti attorno, e la scheda non si ricarica né torna in cima
-                Row(
-                    Modifier.weight(1f).padding(if (wide) 6.dp else 0.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 0.dp),
-                ) {
-                    if (wide) PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
-                    Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
-                    if (wide) NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
-                }
-                if (!wide) {
+        // la durata scelta per il pedale vale anche per i pulsanti e il tocco sullo schermo
+        val system = LocalViewConfiguration.current
+        val touch = remember(system, settings.holdMs) {
+            object : ViewConfiguration by system {
+                override val longPressTimeoutMillis get() = settings.holdMs.toLong()
+            }
+        }
+        CompositionLocalProvider(LocalViewConfiguration provides touch) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
+            ) {
+                // in orizzontale lo schermo è basso: i pulsanti vanno ai lati, alti quanto lo schermo,
+                // e gli accordi tengono tutta l'altezza che resta sotto una barra in alto di una riga
+                val wide = maxWidth > maxHeight
+                val fontPercent = percent.takeIf { part?.kind == PartType.CHORDPRO }
+                Column(Modifier.fillMaxSize()) {
+                    Header(entry, index, entries.size, fontPercent, midi, page = if (wide) "$page/$pages" else null, onBack = onBack, onPercent = onPercent)
+                    // la scheda resta sempre nello stesso punto: girando il telefono cambiano solo i
+                    // pulsanti attorno, e la scheda non si ricarica né torna in cima
                     Row(
-                        Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.weight(1f).padding(if (wide) 6.dp else 0.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 0.dp),
                     ) {
-                        PrevButton(prevEnabled, Modifier.weight(1f), currentTurn)
-                        Text("$page/$pages", Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
-                        NextButton(progress, nextSong, nextEnabled, titleLines = 1, Modifier.weight(1.4f), currentTurn)
+                        if (wide) PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
+                        Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
+                        if (wide) NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
+                    }
+                    if (!wide) {
+                        Row(
+                            Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PrevButton(prevEnabled, Modifier.weight(1f), currentTurn)
+                            Text("$page/$pages", Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
+                            NextButton(progress, nextSong, nextEnabled, titleLines = 1, Modifier.weight(1.4f), currentTurn)
+                        }
                     }
                 }
             }
@@ -273,6 +314,7 @@ private fun Header(
     index: Int,
     count: Int,
     fontPercent: Int?,
+    midi: Boolean?,
     page: String?,
     onBack: () -> Unit,
     onPercent: (Int) -> Unit,
@@ -311,6 +353,17 @@ private fun Header(
                 }
             }
             Text(page, Modifier.padding(horizontal = 12.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
+        }
+        if (midi != null) {
+            Text(
+                if (midi) "MIDI" else "MIDI scollegato",
+                Modifier.width(if (midi) 36.dp else 64.dp),
+                color = if (midi) StartGreen else EndRed,
+                fontSize = 12.sp,
+                lineHeight = LINE_HEIGHT,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
         }
         if (fontPercent != null) {
             FontButton("A−", 20.sp, "Testo più piccolo", fontPercent, ChartFit.step(fontPercent, up = false), onPercent)

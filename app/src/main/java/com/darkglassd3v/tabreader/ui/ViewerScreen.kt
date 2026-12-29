@@ -136,7 +136,8 @@ fun ViewerScreen(
         val part = entry.song.parts.getOrNull(partIndex)
         val scroll = key(partIndex) { rememberScrollState() }
         var viewport by remember { mutableIntStateOf(0) }
-        var heading by remember { mutableStateOf<Int?>(null) }
+        // dove sta andando la pagina mentre scorre; riparte da zero cambiando parte
+        var heading by remember(partIndex) { mutableStateOf<Int?>(null) }
         var percent by remember { mutableIntStateOf(prefs.getInt(PERCENT_KEY + entry.song.id, ChartFit.AUTO_PERCENT)) }
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current

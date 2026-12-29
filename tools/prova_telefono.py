@@ -124,7 +124,7 @@ def walk_setlist(name, items, songs, shots, problems):
         if not any(t == header for t, _, _ in screen()):
             problems.append(f"{name} {i} {song['title']}: una pressione breve a fine brano ha cambiato brano")
         # pedale tenuto giù: brano dopo
-        adb("shell", "input", "keyevent", "--longpress", "KEYCODE_DPAD_RIGHT")
+        adb("shell", "input", "keyevent", "--duration", "1000", "KEYCODE_DPAD_RIGHT")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
@@ -267,6 +267,50 @@ def check_extra(library, songs, problems):
     return steps
 
 
+def check_stage(library, songs, problems):
+    """PDF ingrandito, parte preferita e ripresa dal brano aperto se Android chiude l'app."""
+    setlist = library["bands"][0]["setlists"][0]
+    found = next(((i, s, p) for i, s in enumerate((songs[x["song"]] for x in setlist["items"]), 1)
+                  for p in s["parts"] if p["type"] == "pdf" and len(s["parts"]) > 1), None)
+    if not found:
+        return ["nessun PDF nella prima scaletta"]
+    number, song, part = found
+    header = f"{number}/{len(setlist['items'])}  {song['title']}"
+    steps = []
+    try:
+        home()
+        tap_text(setlist["name"], exact=True)
+        tap_text(song["title"], exact=True)
+        wait_text(header, exact=True)
+        tap_text(part["label"], exact=True)
+        wait_text("Pagina 1", exact=True)
+        time.sleep(1)
+        before = int(page_label().split("/")[1])
+        for _ in range(5):
+            tap_text("A+", exact=True)
+        time.sleep(1)
+        after = int(page_label().split("/")[1])
+        assert after > before, f"A+ non ingrandisce il PDF (pagine {before} > {after})"
+        steps.append(f"PDF ingrandito, pagine {before} > {after}")
+
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+        wait_text(header, exact=True)
+        wait_text("Pagina 1", exact=True)
+        steps.append("ripresa dal brano e dalla parte aperta")
+
+        x, y = wait_text("A−", exact=True)
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+        time.sleep(1)
+        assert page_label().endswith(f"/{before}"), "tenendo premuto A− il PDF non torna come prima"
+        tap_text(song["parts"][0]["label"], exact=True)
+        home()
+        steps.append("ritorno alla home")
+    except AssertionError as e:
+        problems.append(f"palco dopo {steps}: {e}")
+    return steps
+
+
 def import_with_picker(zip_path, problems):
     """Import dal pulsante «Importa» e dal selettore di file di Android, come da Drive."""
     try:
@@ -300,6 +344,7 @@ def main(argv=None):
     p.add_argument("zip")
     p.add_argument("--shots", type=Path)
     p.add_argument("--solo-extra", action="store_true", help="salta il giro completo delle scalette")
+    p.add_argument("--solo-palco", action="store_true", help="solo PDF ingrandito e ripresa dal brano aperto (un minuto)")
     a = p.parse_args(argv)
     if a.shots:
         a.shots.mkdir(parents=True, exist_ok=True)
@@ -313,9 +358,12 @@ def main(argv=None):
     import_zip(a.zip)
 
     problems = []
-    picker = import_with_picker(a.zip, problems)
-    steps = check_extra(library, songs, problems)
-    if a.solo_extra:
+    steps = check_stage(library, songs, problems)
+    picker = None
+    if not a.solo_palco:
+        picker = import_with_picker(a.zip, problems)
+        steps += check_extra(library, songs, problems)
+    if a.solo_extra or a.solo_palco:
         library["bands"] = []
     for band in library["bands"]:
         for setlist in band["setlists"]:
@@ -330,7 +378,9 @@ def main(argv=None):
         print(f"Percorsi extra: {', '.join(steps)}")
         print("PROBLEMI:\n- " + "\n- ".join(problems))
         return 1
-    print(f"Percorsi extra: import dal selettore {'ok' if picker else 'NO'}, {', '.join(steps)}")
+    if picker:
+        steps.insert(0, "import dal selettore")
+    print(f"Percorsi extra: {', '.join(steps)}")
     print(f"OK: {total} brani aperti in {sum(len(b['setlists']) for b in library['bands'])} scalette, nessun errore")
     return 0
 

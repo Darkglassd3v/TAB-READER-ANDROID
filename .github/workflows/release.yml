@@ -31,9 +31,10 @@ jobs:
       # la versione è quella di app/build.gradle.kts: un tag diverso non pubblica niente
       - name: Versione
         id: version
+        env:
+          TAG: ${{ github.event.inputs.release_tag }}
         run: |
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
-          TAG="${{ github.event.inputs.release_tag }}"
           if [ -z "$TAG" ] && [ "${{ github.ref_type }}" = tag ]; then TAG="${{ github.ref_name }}"; fi
           # lanciato a mano con «0.1.1» creava il tag 0.1.1 accanto ai v<versione>: la v si aggiunge
           if [ -n "$TAG" ]; then TAG="v${TAG#v}"; fi
@@ -48,15 +49,16 @@ jobs:
           python3 -I -m unittest discover -s tools -p 'test_*.py'
           ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      # Chiave di firma dai secret del repository (tools/imposta-firma.sh). Senza secret si
-      # firma con una chiave usa e getta: l'APK si installa, ma per aggiornarlo bisogna
-      # prima disinstallare la versione precedente.
+      # Chiave di firma dai secret del repository (tools/imposta-firma.sh). Senza secret una
+      # release non esce: con un'altra chiave non si installerebbe sopra quella che c'è. Il solo
+      # controllo a mano, che non pubblica niente, usa una chiave usa e getta.
       - name: Chiave di firma
         env:
           KEYSTORE_BASE64: ${{ secrets.TABREADER_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.TABREADER_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.TABREADER_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.TABREADER_KEY_PASSWORD }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           KS="$RUNNER_TEMP/release.jks"
           if [ -n "$KEYSTORE_BASE64" ]; then
@@ -66,9 +68,12 @@ jobs:
               echo "TABREADER_STORE_PASSWORD=$STORE_PASSWORD"
               echo "TABREADER_KEY_ALIAS=$KEY_ALIAS"
               echo "TABREADER_KEY_PASSWORD=$KEY_PASSWORD"
+              echo "STABLE_KEY=true"
             } >> "$GITHUB_ENV"
+          elif [ -n "$TAG" ]; then
+            echo "::error::Secret di firma assenti: niente release (lanciare tools/imposta-firma.sh)"; exit 1
           else
-            echo "::warning::Secret di firma assenti: APK firmato con una chiave usa e getta (lanciare tools/imposta-firma.sh)"
+            echo "::warning::Secret di firma assenti: controllo con una chiave usa e getta (lanciare tools/imposta-firma.sh)"
             PW=$(openssl rand -hex 16)
             echo "::add-mask::$PW"
             keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias tabreader -keyalg RSA -keysize 2048 \
@@ -81,12 +86,20 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
+      # CERT_SHA256 è l'impronta pubblica del certificato con cui sono firmate le versioni dalla
+      # 0.2.1: se quella dell'APK è diversa gli aggiornamenti non si installano, quindi ci si ferma.
       - name: APK firmato
+        env:
+          CERT_SHA256: 9e7ac75bd4a4c4c16fa4b02d51ccea1c9177fa22fee3b5f65746617aac7d822d
         run: |
+          set -o pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
           APK="TabReader-${{ steps.version.outputs.version }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK"
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          if [ "${STABLE_KEY:-}" = true ] && ! grep -qi "SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/certs.txt"; then
+            echo "::error::L'APK non è firmato con la chiave delle versioni precedenti: niente release"; exit 1
+          fi
           ls -l "$APK"
 
       # docs/TabReader.md in HTML con pandoc, poi in PDF con Chrome. Senza la sezione

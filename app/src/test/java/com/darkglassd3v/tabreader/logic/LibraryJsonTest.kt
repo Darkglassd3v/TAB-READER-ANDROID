@@ -107,4 +107,48 @@ class LibraryJsonTest {
         assertEquals(listOf("BREATH AGAIN"), library.search("breath").map { it.title })
         assertEquals(listOf("BREATH AGAIN", "WHY"), library.search("  ").map { it.title })
     }
+
+    private val a = Song("a", "A", parts = listOf(Part("Accordi", "chordpro", "songs/a.cho"), Part("Basso", "pdf", "pdf/a.pdf")))
+    private val b = Song("b", "B", parts = listOf(Part("Accordi", "chordpro", "songs/b.cho")))
+    private val evening = Setlist("s", "Serata", listOf(SetlistItem("a"), SetlistItem("b", "PIANO"), SetlistItem("a")))
+    private val live = Library(songs = listOf(b, a), bands = listOf(Band("x", "BAND", listOf(evening))))
+
+    @Test
+    fun `si apre la parte preferita se il brano ce l'ha, altrimenti la prima`() {
+        assertEquals(1, a.partIndex("Basso"))
+        assertEquals(0, b.partIndex("Basso"))
+        assertEquals(0, a.partIndex(null))
+        assertEquals(0, Song("c", "C").partIndex("Basso"))
+    }
+
+    @Test
+    fun `si riprende dal brano aperto nella sua scaletta`() {
+        val resumed = live.resume(LastSong(setlist = "s", song = "a", index = 2))!!
+        assertEquals("Serata", resumed.title)
+        assertEquals("BAND", resumed.subtitle)
+        assertEquals(listOf("a", "b", "a"), resumed.entries.map { it.song.id })
+        assertEquals(2, resumed.index)
+    }
+
+    @Test
+    fun `se la scaletta e cambiata si cerca il brano, se non c'e piu non si riprende`() {
+        assertEquals(1, live.resume(LastSong("s", "b", index = 0))!!.index)
+        assertEquals(null, live.resume(LastSong("s", "z", index = 0)))
+        assertEquals(null, live.resume(LastSong("altra", "a", index = 0)))
+    }
+
+    @Test
+    fun `da tutti i brani si riprende nell'elenco completo`() {
+        val resumed = live.resume(LastSong(setlist = null, song = "b", index = 0))!!
+        assertEquals(listOf("a", "b"), resumed.entries.map { it.song.id })
+        assertEquals(1, resumed.index)
+    }
+
+    @Test
+    fun `l'ultimo brano si salva e si rilegge`() {
+        val last = LastSong("s", "a", 2)
+        assertEquals(last, LastSong.decode(last.encode()))
+        assertEquals(null, LastSong.decode(null))
+        assertEquals(null, LastSong.decode("rotto"))
+    }
 }

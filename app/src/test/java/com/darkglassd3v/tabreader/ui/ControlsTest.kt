@@ -3,6 +3,7 @@ package com.darkglassd3v.tabreader.ui
 import android.content.Context
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -47,11 +48,12 @@ class ControlsTest {
         songs.forEach { File(root, "songs/$it.cho").writeText("{title: $it}\n[C] [G]\n") }
         File(root, "songs/v.cho").writeText("{title: UNO}\n[Am] [E]\n")
         fun part(label: String, file: String) = """{"label": "$label", "type": "chordpro", "file": "songs/$file.cho"}"""
+        val bass = """{"label": "Basso", "type": "pdf", "file": "pdf/basso.pdf"}"""
         File(root, "library.json").writeText(
             """{"format": 1, "songs": [
                  {"id": "UNO", "title": "UNO", "parts": [${part("Accordi", "UNO")}, ${part("Accordi (vecchia)", "v")}]},
-                 {"id": "DUE", "title": "DUE", "parts": [${part("Accordi", "DUE")}]},
-                 {"id": "TRE", "title": "TRE", "parts": [${part("Accordi", "TRE")}]}],
+                 {"id": "DUE", "title": "DUE", "parts": [${part("Accordi", "DUE")}, $bass]},
+                 {"id": "TRE", "title": "TRE", "parts": [${part("Accordi", "TRE")}, $bass]}],
                "bands": [{"id": "b", "name": "BAND", "setlists": [{"id": "s", "name": "Serata",
                  "items": [{"song": "UNO"}, {"song": "DUE"}, {"song": "TRE"}]}]}]}"""
         )
@@ -190,6 +192,55 @@ class ControlsTest {
             compose.onNodeWithText("MIDI scollegato").assertExists()
             app.onActivity { it.input.midiDevices = listOf("Pedaliera") }
             compose.onNodeWithText("MIDI").assertExists()
+        }
+    }
+
+    private fun ActivityScenario<MainActivity>.nextSong() = onActivity { it.input.stage!!.run(Command.SONG_NEXT) }.also { compose.waitForIdle() }
+
+    @Test
+    fun `la parte in pdf scelta si apre anche nei brani dopo che ce l'hanno`() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            openFirstSong()
+            app.nextSong()
+            compose.onNodeWithText("Accordi").assertIsSelected()
+            compose.onNodeWithText("Basso").performClick()
+            app.nextSong()
+            compose.onNodeWithText("3/3  TRE").assertExists()
+            compose.onNodeWithText("Basso").assertIsSelected()
+            // tornando agli accordi la preferenza finisce
+            compose.onNodeWithText("Accordi").performClick()
+            app.onActivity { it.input.stage!!.run(Command.SONG_PREV) }
+            compose.onNodeWithText("2/3  DUE").assertExists()
+            compose.onNodeWithText("Accordi").assertIsSelected()
+        }
+    }
+
+    @Test
+    fun `se android chiude l'app si riparte dal brano aperto`() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            openFirstSong()
+            app.nextSong()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            waitFor("2/3  DUE")
+            // indietro torna alla scaletta e poi alla home, come sempre
+            app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor("TRE")
+            app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor("Serata")
+        }
+    }
+
+    @Test
+    fun `usciti dal brano l'app riparte dalla home`() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            openFirstSong()
+            app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor("TRE")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Serata")
+            compose.onNodeWithText("1/3  UNO").assertDoesNotExist()
         }
     }
 }

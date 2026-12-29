@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
 
     /** Pedali, tasti del volume e MIDI. */
     val input by lazy { StageInput(getSharedPreferences(StageInput.PREFS, Context.MODE_PRIVATE)) }
+    private val midi by lazy { MidiInput(this, input) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +38,16 @@ class MainActivity : ComponentActivity() {
         // alla ricreazione l'intent è lo stesso di prima: non va importato di nuovo
         if (savedInstanceState == null) handle(intent)
         setContent { TabReaderApp(this) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        midi.start()
+    }
+
+    override fun onStop() {
+        midi.stop()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

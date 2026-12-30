@@ -257,4 +257,15 @@ class ControlsTest {
             compose.onNodeWithText("1/3  UNO").assertExists()
         }
     }
+
+    @Test
+    fun `se un colpo manda due messaggi se ne impara uno solo`() {
+        ActivityScenario.launch(MainActivity::class.java).use { app ->
+            waitFor("Comandi")
+            compose.onNodeWithText("Comandi").performClick()
+            learn("Brano dopo")
+            app.midi(MidiMessage.ProgramChange(1, 3), MidiMessage.ControlChange(1, 20, 127))
+            app.onActivity { assertEquals(listOf(Trigger.program(1, 3)), it.input.settings.triggersOf(Command.SONG_NEXT)) }
+        }
+    }
 }

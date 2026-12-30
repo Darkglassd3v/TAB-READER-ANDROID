@@ -18,9 +18,23 @@ class KeyPressesTest {
     @Test
     fun `il tasto tenuto giu cambia brano una volta sola e al rilascio non gira pagina`() {
         assertNull(keys.down(Turn.NEXT, repeatCount = 0))
-        assertEquals(Press.HOLD, keys.down(Turn.NEXT, repeatCount = 1))
-        assertNull(keys.down(Turn.NEXT, repeatCount = 2))
-        assertNull(keys.up(Turn.NEXT, now = 2_000))
+        assertEquals(Press.HOLD, keys.down(Turn.NEXT, repeatCount = 1, heldMs = 800, holdMs = 800))
+        assertNull(keys.down(Turn.NEXT, repeatCount = 2, heldMs = 850, holdMs = 800))
+        assertNull(keys.up(Turn.NEXT, now = 2_000, heldMs = 900, holdMs = 800))
+    }
+
+    @Test
+    fun `il piede che si attarda sul pedale non cambia brano`() {
+        keys.down(Turn.NEXT, repeatCount = 0)
+        assertNull(keys.down(Turn.NEXT, repeatCount = 1, heldMs = 400, holdMs = 800))
+        assertNull(keys.down(Turn.NEXT, repeatCount = 2, heldMs = 450, holdMs = 800))
+        assertEquals(Press.TAP, keys.up(Turn.NEXT, now = 1_000, heldMs = 500, holdMs = 800))
+    }
+
+    @Test
+    fun `tenuto giu senza ripetizioni del tasto cambia brano quando si alza`() {
+        keys.down(Turn.NEXT, repeatCount = 0)
+        assertEquals(Press.HOLD, keys.up(Turn.NEXT, now = 2_000, heldMs = 900, holdMs = 800))
     }
 
     @Test

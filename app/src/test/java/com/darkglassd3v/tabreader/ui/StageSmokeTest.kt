@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
@@ -97,8 +98,8 @@ class StageSmokeTest {
     private fun key(scenario: ActivityScenario<MainActivity>, code: Int, time: Long, held: Boolean = false) {
         scenario.onActivity {
             it.dispatchKeyEvent(KeyEvent(time, time, KeyEvent.ACTION_DOWN, code, 0))
-            if (held) it.dispatchKeyEvent(KeyEvent(time, time + 500, KeyEvent.ACTION_DOWN, code, 1))
-            it.dispatchKeyEvent(KeyEvent(time, time + if (held) 600 else 50, KeyEvent.ACTION_UP, code, 0))
+            if (held) it.dispatchKeyEvent(KeyEvent(time, time + 900, KeyEvent.ACTION_DOWN, code, 1))
+            it.dispatchKeyEvent(KeyEvent(time, time + if (held) 950 else 50, KeyEvent.ACTION_UP, code, 0))
         }
     }
 
@@ -118,7 +119,7 @@ class StageSmokeTest {
             compose.onNodeWithText("tieni premuto").assertExists()
             compose.onNodeWithText("▶ SECONDO").performClick()
             compose.onNodeWithText("1/2  PRIMO").assertExists()
-            compose.onNodeWithText("▶ SECONDO").performTouchInput { longClick() }
+            compose.onNodeWithText("▶ SECONDO").performTouchInput { longClick(durationMillis = 1_000) }
             compose.onNodeWithText("2/2  SECONDO").assertExists()
 
             // pedale bluetooth: una pressione in cima al brano non torna indietro, tenuto giù sì
@@ -210,7 +211,7 @@ class StageSmokeTest {
                 before = now
             }
             // tenendo premuto A− si torna alla misura automatica
-            compose.onNodeWithText("A−").performTouchInput { longClick() }
+            compose.onNodeWithText("A−").performTouchInput { longClick(durationMillis = 1_000) }
             assertEquals(automatic, textHeight("Bbmaj7"), 0.01f)
         }
     }
@@ -244,11 +245,17 @@ class StageSmokeTest {
             compose.onNodeWithText(song).performClick()
             waitFor(wait)
         }
+        // si esce dal brano, altrimenti l'app riparte da lì
+        fun leave() {
+            compose.onNodeWithContentDescription("Torna alla scaletta").performClick()
+            compose.waitForIdle()
+        }
         var bigger = 0f
         var other = 0f
         ActivityScenario.launch(MainActivity::class.java).use {
             open("LUNGO", "STROFA 1")
             other = textHeight("STROFA 1")
+            leave()
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             open("LARGO", "Bbmaj7")
@@ -256,10 +263,12 @@ class StageSmokeTest {
             repeat(2) { compose.onNodeWithText("A+").performClick() }
             bigger = textHeight("Bbmaj7")
             assertTrue("da $automatic a $bigger", bigger > automatic)
+            leave()
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             open("LARGO", "Bbmaj7")
             assertEquals(bigger, textHeight("Bbmaj7"), 0.01f)
+            leave()
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             open("LUNGO", "STROFA 1")
@@ -315,7 +324,7 @@ class StageSmokeTest {
         installLibrary()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                assertEquals(null, activity.onTurn)
+                assertEquals(null, activity.input.stage)
             }
         }
     }

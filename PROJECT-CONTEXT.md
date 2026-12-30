@@ -9,7 +9,9 @@
 - **Libreria**: zip con `library.json` (formato 1: `songs` con `parts` chordpro o pdf,
   `bands` con `setlists` di `items` {song, note}), `songs/*.cho`, `pdf/*.pdf`. Importata in
   `filesDir/library`; un import fallito non tocca la precedente.
-- **Fase**: in uso dal vivo, 0.3.1 (12/2026). Prossimo lavoro in `TODO.md`.
+- **Fase**: in uso dal vivo, 0.4.0 (12/2026). Prossimo lavoro in `TODO.md`.
+- **Pedaliera**: `StageInput` riceve tasti e MIDI (`MidiInput`), `ControlSettings` dice che
+  comando fanno; ogni segnale si impara, nessun modello preimpostato.
 - **Vincoli**: repository pubblico, quindi il materiale delle band (`files/`, `dist/`) non
   si committa e non entra nell'APK; interfaccia e commenti in italiano; nessun Actions
   artifact; la versione si legge nella home e nel log all'avvio.

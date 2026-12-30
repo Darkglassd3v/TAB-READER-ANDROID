@@ -1,7 +1,7 @@
 # Tab Reader
 
 Lettore Android di accordi e spartiti da usare sul palco: schermo sempre acceso,
-luminosità al massimo, pulsanti grandi, pedale bluetooth e tasti del volume per girare
+luminosità al massimo, pulsanti grandi, pedaliera bluetooth o MIDI e tasti del volume per girare
 pagina; tenendo premuto si passa al brano successivo della scaletta.
 
 La musica è organizzata in una libreria di bande, scalette e brani; ogni brano può avere
@@ -19,6 +19,10 @@ esempio basso e spartito.
   Importa lo zip, apre ogni brano di ogni scaletta col tasto del pedale e controlla ricerca,
   riapertura, tasti del volume, A−/A+ e rotazione; esce con errore se qualcosa non va.
   Attenzione: disinstalla l'app, quindi sul telefono che si usa dal vivo cancella la libreria.
+  Con `--solo palco`, `--solo extra` o `--solo giro` ne prova una parte sola.
+- **Provare il MIDI senza pedaliera** (emulatore): `./gradlew :app:assembleDebug`, poi
+  `python3 tools/prova_midi.py app/build/outputs/apk/debug/app-debug.apk dist/libreria-….zip`. La
+  build di debug contiene un pedale MIDI finto, che l'APK pubblicato non ha.
 
 ## Sviluppo
 

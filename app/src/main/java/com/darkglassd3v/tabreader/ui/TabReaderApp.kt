@@ -1,5 +1,6 @@
 package com.darkglassd3v.tabreader.ui
 
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,23 +46,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.darkglassd3v.tabreader.BuildConfig
 import com.darkglassd3v.tabreader.MainActivity
+import com.darkglassd3v.tabreader.logic.ALL_SONGS
+import com.darkglassd3v.tabreader.logic.LastSong
 import com.darkglassd3v.tabreader.logic.Library
 import com.darkglassd3v.tabreader.logic.LibraryException
 import com.darkglassd3v.tabreader.logic.LibraryStore
 import com.darkglassd3v.tabreader.logic.LoadedLibrary
 import com.darkglassd3v.tabreader.logic.SetlistEntry
+import com.darkglassd3v.tabreader.logic.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private sealed interface Screen {
     data object Home : Screen
-    data class Songs(val title: String, val subtitle: String, val entries: List<SetlistEntry>?) : Screen
-    data class Viewer(val entries: List<SetlistEntry>, val index: Int) : Screen
+    data object Controls : Screen
+    data class Songs(val title: String, val subtitle: String, val entries: List<SetlistEntry>?, val setlist: String? = null) : Screen
+    data class Viewer(val entries: List<SetlistEntry>, val index: Int, val setlist: String?) : Screen
 }
 
 /** Tipi che i gestori di file danno agli zip; octet-stream per chi non riconosce l'estensione. */
 private val ZIP_TYPES = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
+
+private const val LAST_SONG = "lastSong"
 
 @Composable
 fun TabReaderApp(activity: MainActivity) {
@@ -73,9 +80,24 @@ fun TabReaderApp(activity: MainActivity) {
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         val scope = rememberCoroutineScope()
 
+        // il brano aperto, finché non se ne esce: se Android chiude l'app si riparte da lì
+        val prefs = remember { activity.getSharedPreferences("app", Context.MODE_PRIVATE) }
+        fun keep(last: LastSong?) = prefs.edit().putString(LAST_SONG, last?.encode()).apply()
+        fun back() {
+            if (stack.removeAt(stack.lastIndex) is Screen.Viewer) keep(null)
+        }
+
         LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) { runCatching { store.load() } }
-                .onSuccess { loaded = it }
+                .onSuccess {
+                    loaded = it
+                    val last = LastSong.decode(prefs.getString(LAST_SONG, null))
+                    val resumed = if (last != null && stack.size == 1) it?.library?.resume(last) else null
+                    if (last != null && resumed != null) {
+                        stack.add(Screen.Songs(resumed.title, resumed.subtitle, resumed.entries.takeIf { last.setlist != null }, last.setlist))
+                        stack.add(Screen.Viewer(resumed.entries, resumed.index, last.setlist))
+                    }
+                }
                 .onFailure { message = "La libreria salvata non si legge: ${it.message}. Importala di nuovo." }
             busy = false
         }
@@ -91,6 +113,7 @@ fun TabReaderApp(activity: MainActivity) {
                     }
                 }.onSuccess {
                     loaded = it
+                    keep(null)
                     stack.clear()
                     stack.add(Screen.Home)
                     message = "Libreria importata: ${it.library.songs.size} brani, " +
@@ -127,7 +150,7 @@ fun TabReaderApp(activity: MainActivity) {
             )
         }
 
-        BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+        BackHandler(enabled = stack.size > 1) { back() }
 
         when (val screen = stack.last()) {
             Screen.Home -> HomeScreen(
@@ -138,18 +161,23 @@ fun TabReaderApp(activity: MainActivity) {
                 onImport = { picker.launch(ZIP_TYPES) },
                 onOpen = { stack.add(it) },
             )
+            Screen.Controls -> ControlsScreen(activity.input, onBack = ::back)
             is Screen.Songs -> SongsScreen(
                 library = loaded?.library ?: Library(),
                 screen = screen,
-                onBack = { stack.removeAt(stack.lastIndex) },
-                onOpen = { entries, index -> stack.add(Screen.Viewer(entries, index)) },
+                onBack = ::back,
+                onOpen = { entries, index -> stack.add(Screen.Viewer(entries, index, screen.setlist)) },
             )
             is Screen.Viewer -> {
                 val current = loaded
                 if (current == null || screen.entries.isEmpty()) {
                     LaunchedEffect(screen) { stack.remove(screen) }
                 } else {
-                    ViewerScreen(activity, current, screen.entries, screen.index, onBack = { stack.removeAt(stack.lastIndex) })
+                    ViewerScreen(
+                        activity, current, screen.entries, screen.index,
+                        onSong = { keep(LastSong(screen.setlist, screen.entries[it].song.id, it)) },
+                        onBack = ::back,
+                    )
                 }
             }
         }
@@ -170,7 +198,10 @@ private fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Tab Reader ${BuildConfig.VERSION_NAME}") },
-                actions = { if (library != null) TextButton(onClick = onImport, enabled = !busy) { Text("Importa") } },
+                actions = {
+                    TextButton(onClick = { onOpen(Screen.Controls) }) { Text("Comandi") }
+                    if (library != null) TextButton(onClick = onImport, enabled = !busy) { Text("Importa") }
+                },
             )
         },
     ) { padding ->
@@ -207,15 +238,15 @@ private fun HomeScreen(
                     item {
                         val entries = library.entriesOf(setlist)
                         ListRow(setlist.name, "${entries.size} brani") {
-                            onOpen(Screen.Songs(setlist.name, band.name, entries))
+                            onOpen(Screen.Songs(setlist.name, band.name, entries, setlist.id))
                         }
                     }
                 }
             }
             item {
                 HorizontalDivider(Modifier.padding(top = 12.dp))
-                ListRow("Tutti i brani", "${library.songs.size} brani, con la ricerca") {
-                    onOpen(Screen.Songs("Tutti i brani", "", null))
+                ListRow(ALL_SONGS, "${library.songs.size} brani, con la ricerca") {
+                    onOpen(Screen.Songs(ALL_SONGS, "", null))
                 }
             }
         }

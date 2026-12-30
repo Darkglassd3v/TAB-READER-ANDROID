@@ -1,10 +1,6 @@
 package com.darkglassd3v.tabreader.ui
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -30,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +62,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,14 +79,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.darkglassd3v.tabreader.MainActivity
+import com.darkglassd3v.tabreader.Stage
 import com.darkglassd3v.tabreader.logic.Chart
 import com.darkglassd3v.tabreader.logic.ChartFit
 import com.darkglassd3v.tabreader.logic.ChartLine
 import com.darkglassd3v.tabreader.logic.ChordPro
+import com.darkglassd3v.tabreader.logic.Command
 import com.darkglassd3v.tabreader.logic.LoadedLibrary
-import com.darkglassd3v.tabreader.logic.MarginCrop
 import com.darkglassd3v.tabreader.logic.PageTurn
 import com.darkglassd3v.tabreader.logic.PartType
+import com.darkglassd3v.tabreader.logic.PdfLayout
 import com.darkglassd3v.tabreader.logic.Press
 import com.darkglassd3v.tabreader.logic.Progress
 import com.darkglassd3v.tabreader.logic.SectionKind
@@ -95,14 +97,18 @@ import com.darkglassd3v.tabreader.logic.Step
 import com.darkglassd3v.tabreader.logic.Turn
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val PREFS = "viewer"
 private const val PERCENT_KEY = "chartPercent."
+private const val PART_KEY = "preferredPart"
 private const val DEFAULT_SP = 34f
 private const val MIN_SP = 18f
 private const val TAB_MIN_SP = 11f
+private val PDF_GAP = 8.dp
 
 /** In proporzione ai caratteri: quella del tema è fissa e ingrandendo le righe si coprono. */
 private val LINE_HEIGHT = 1.25.em
@@ -120,11 +126,23 @@ fun ViewerScreen(
     loaded: LoadedLibrary,
     entries: List<SetlistEntry>,
     startIndex: Int,
+    onSong: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, entries.lastIndex)) }
     val prefs = remember { activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val entry = entries[index]
+    // mai fuori dalla scaletta: più colpi possono arrivare prima che lo schermo si ridisegni
+    val goTo: (Int) -> Unit = { index = it.coerceIn(0, entries.lastIndex) }
+    val settings = activity.input.settings
+    // MIDI collegato o no; niente da dire a chi non lo usa
+    val midi = when {
+        activity.input.midiDevices.isNotEmpty() -> true
+        settings.usesMidi -> false
+        else -> null
+    }
+
+    LaunchedEffect(index) { onSong(index) }
 
     DisposableEffect(Unit) {
         activity.setStageMode(true)
@@ -132,34 +150,39 @@ fun ViewerScreen(
     }
 
     key(index) {
-        var partIndex by remember { mutableIntStateOf(0) }
+        var partIndex by remember { mutableIntStateOf(entry.song.partIndex(prefs.getString(PART_KEY, null))) }
         val part = entry.song.parts.getOrNull(partIndex)
         val scroll = key(partIndex) { rememberScrollState() }
         var viewport by remember { mutableIntStateOf(0) }
         // dove sta andando la pagina mentre scorre; riparte da zero cambiando parte
         var heading by remember(partIndex) { mutableStateOf<Int?>(null) }
-        var percent by remember { mutableIntStateOf(prefs.getInt(PERCENT_KEY + entry.song.id, ChartFit.AUTO_PERCENT)) }
+        // le schede di un brano hanno una grandezza sola, ogni PDF la sua
+        val percentKey = PERCENT_KEY + if (part?.kind == PartType.PDF) part.file else entry.song.id
+        var percent by remember(partIndex) { mutableIntStateOf(prefs.getInt(percentKey, ChartFit.AUTO_PERCENT)) }
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
         val hasNext = index < entries.lastIndex
         val hasPrev = index > 0
 
+        val scrollTo: (Int) -> Unit = { px ->
+            if (px != heading) {
+                heading = px
+                scope.launch {
+                    try {
+                        scroll.animateScrollTo(px)
+                    } finally {
+                        // una pressione più nuova ha già cambiato la meta: resta la sua
+                        if (heading == px) heading = null
+                    }
+                }
+            }
+        }
         val turn: (Turn, Press) -> Step = { t, press ->
             PageTurn.step(t, press, scroll.value, scroll.maxValue, viewport, hasNext, hasPrev, heading).also { step ->
                 when (step) {
-                    is Step.ScrollTo -> if (step.px != heading) {
-                        heading = step.px
-                        scope.launch {
-                            try {
-                                scroll.animateScrollTo(step.px)
-                            } finally {
-                                // una pressione più nuova ha già cambiato la meta: resta la sua
-                                if (heading == step.px) heading = null
-                            }
-                        }
-                    }
-                    Step.NextSong -> index += 1
-                    Step.PrevSong -> index -= 1
+                    is Step.ScrollTo -> scrollTo(step.px)
+                    Step.NextSong -> goTo(index + 1)
+                    Step.PrevSong -> goTo(index - 1)
                     Step.Stay -> Unit
                 }
                 // il telefono vibra quando cambia brano: si sente anche senza guardare
@@ -167,9 +190,38 @@ fun ViewerScreen(
             }
         }
         val currentTurn by rememberUpdatedState(turn)
+        val onPercent: (Int) -> Unit = {
+            percent = it
+            prefs.edit().putInt(percentKey, it).apply()
+        }
+        // chi legge un PDF (es. «Basso») lo vuole in tutti i brani; chi torna agli accordi no
+        val selectPart: (Int) -> Unit = {
+            partIndex = it
+            prefs.edit().putString(PART_KEY, entry.song.parts[it].run { label.takeIf { kind == PartType.PDF } }).apply()
+        }
+        val run: (Command) -> Unit = { command ->
+            when (command) {
+                Command.PAGE_NEXT -> turn(Turn.NEXT, Press.TAP)
+                Command.PAGE_PREV -> turn(Turn.PREV, Press.TAP)
+                Command.SONG_NEXT -> turn(Turn.NEXT, Press.HOLD)
+                Command.SONG_PREV -> turn(Turn.PREV, Press.HOLD)
+                Command.SONG_TOP -> scrollTo(0)
+                Command.NEXT_PART -> if (entry.song.parts.isNotEmpty()) selectPart((partIndex + 1) % entry.song.parts.size)
+                Command.TEXT_BIGGER -> onPercent(ChartFit.step(percent, up = true))
+                Command.TEXT_SMALLER -> onPercent(ChartFit.step(percent, up = false))
+            }
+        }
+        val currentRun by rememberUpdatedState(run)
         DisposableEffect(Unit) {
-            activity.onTurn = { t, press -> currentTurn(t, press) }
-            onDispose { activity.onTurn = null }
+            val stage = object : Stage {
+                override val songCount get() = entries.size
+                override fun turn(turn: Turn, press: Press) = currentTurn(turn, press)
+                override fun run(command: Command) = currentRun(command)
+                override fun openSong(index: Int) = goTo(index)
+            }
+            activity.input.stage = stage
+            // un altro brano può essersi già messo al suo posto
+            onDispose { if (activity.input.stage === stage) activity.input.stage = null }
         }
 
         LaunchedEffect(scroll) { keepPlace(scroll) }
@@ -179,15 +231,11 @@ fun ViewerScreen(
         val nextSong = if (progress == Progress.END && hasNext) entries[index + 1].song.title else null
         val prevEnabled = scroll.value > 0 || hasPrev
         val nextEnabled = progress != Progress.END || hasNext
-        val onPercent: (Int) -> Unit = {
-            percent = it
-            prefs.edit().putInt(PERCENT_KEY + entry.song.id, it).apply()
-        }
         val chart: @Composable ColumnScope.() -> Unit = {
             if (entry.song.parts.size > 1) {
                 Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     entry.song.parts.forEachIndexed { i, p ->
-                        FilterChip(selected = i == partIndex, onClick = { partIndex = i }, label = { Text(p.label, fontSize = 18.sp) })
+                        FilterChip(selected = i == partIndex, onClick = { selectPart(i) }, label = { Text(p.label, fontSize = 18.sp) })
                     }
                 }
             }
@@ -209,41 +257,50 @@ fun ViewerScreen(
                         part == null -> Message("Questo brano non ha ancora file.")
                         // una parte nuova parte da zero: mentre si carica non resta a schermo quella di prima
                         else -> key(partIndex) {
-                            if (part.kind == PartType.CHORDPRO) ChartView(loaded.file(part), percent) else PdfPages(loaded.file(part))
+                            if (part.kind == PartType.CHORDPRO) ChartView(loaded.file(part), percent) else PdfPages(loaded.file(part), percent, scroll)
                         }
                     }
                 }
             }
         }
 
-        BoxWithConstraints(
-            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
-        ) {
-            // in orizzontale lo schermo è basso: i pulsanti vanno ai lati, alti quanto lo schermo,
-            // e gli accordi tengono tutta l'altezza che resta sotto una barra in alto di una riga
-            val wide = maxWidth > maxHeight
-            val fontPercent = percent.takeIf { part?.kind == PartType.CHORDPRO }
-            Column(Modifier.fillMaxSize()) {
-                Header(entry, index, entries.size, fontPercent, page = if (wide) "$page/$pages" else null, onBack = onBack, onPercent = onPercent)
-                // la scheda resta sempre nello stesso punto: girando il telefono cambiano solo i
-                // pulsanti attorno, e la scheda non si ricarica né torna in cima
-                Row(
-                    Modifier.weight(1f).padding(if (wide) 6.dp else 0.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 0.dp),
-                ) {
-                    if (wide) PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
-                    Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
-                    if (wide) NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
-                }
-                if (!wide) {
+        // la durata scelta per il pedale vale anche per i pulsanti e il tocco sullo schermo
+        val system = LocalViewConfiguration.current
+        val touch = remember(system, settings.holdMs) {
+            object : ViewConfiguration by system {
+                override val longPressTimeoutMillis get() = settings.holdMs.toLong()
+            }
+        }
+        CompositionLocalProvider(LocalViewConfiguration provides touch) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.displayCutout),
+            ) {
+                // in orizzontale lo schermo è basso: i pulsanti vanno ai lati, alti quanto lo schermo,
+                // e gli accordi tengono tutta l'altezza che resta sotto una barra in alto di una riga
+                val wide = maxWidth > maxHeight
+                val fontPercent = percent.takeIf { part != null }
+                Column(Modifier.fillMaxSize()) {
+                    Header(entry, index, entries.size, fontPercent, midi, page = if (wide) "$page/$pages" else null, onBack = onBack, onPercent = onPercent)
+                    // la scheda resta sempre nello stesso punto: girando il telefono cambiano solo i
+                    // pulsanti attorno, e la scheda non si ricarica né torna in cima
                     Row(
-                        Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.weight(1f).padding(if (wide) 6.dp else 0.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 0.dp),
                     ) {
-                        PrevButton(prevEnabled, Modifier.weight(1f), currentTurn)
-                        Text("$page/$pages", Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
-                        NextButton(progress, nextSong, nextEnabled, titleLines = 1, Modifier.weight(1.4f), currentTurn)
+                        if (wide) PrevButton(prevEnabled, Modifier.width(112.dp), currentTurn)
+                        Column(Modifier.weight(1f).fillMaxHeight(), content = chart)
+                        if (wide) NextButton(progress, nextSong, nextEnabled, titleLines = 3, Modifier.width(144.dp), currentTurn)
+                    }
+                    if (!wide) {
+                        Row(
+                            Modifier.fillMaxWidth().height(96.dp).padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PrevButton(prevEnabled, Modifier.weight(1f), currentTurn)
+                            Text("$page/$pages", Modifier.width(64.dp), color = Color.White, fontSize = 18.sp, maxLines = 1, textAlign = TextAlign.Center)
+                            NextButton(progress, nextSong, nextEnabled, titleLines = 1, Modifier.weight(1.4f), currentTurn)
+                        }
                     }
                 }
             }
@@ -273,6 +330,7 @@ private fun Header(
     index: Int,
     count: Int,
     fontPercent: Int?,
+    midi: Boolean?,
     page: String?,
     onBack: () -> Unit,
     onPercent: (Int) -> Unit,
@@ -312,9 +370,20 @@ private fun Header(
             }
             Text(page, Modifier.padding(horizontal = 12.dp), color = Color.White, fontSize = 18.sp, maxLines = 1)
         }
+        if (midi != null) {
+            Text(
+                if (midi) "MIDI" else "MIDI scollegato",
+                Modifier.width(if (midi) 36.dp else 64.dp),
+                color = if (midi) StartGreen else EndRed,
+                fontSize = 12.sp,
+                lineHeight = LINE_HEIGHT,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (fontPercent != null) {
-            FontButton("A−", 20.sp, "Testo più piccolo", fontPercent, ChartFit.step(fontPercent, up = false), onPercent)
-            FontButton("A+", 24.sp, "Testo più grande", fontPercent, ChartFit.step(fontPercent, up = true), onPercent)
+            FontButton("A−", 20.sp, "Più piccolo", fontPercent, ChartFit.step(fontPercent, up = false), onPercent)
+            FontButton("A+", 24.sp, "Più grande", fontPercent, ChartFit.step(fontPercent, up = true), onPercent)
         }
     }
 }
@@ -535,50 +604,50 @@ private fun groupTabs(lines: List<ChartLine>): List<Any> {
     return out
 }
 
-/** Pagine del PDF larghe quanto lo schermo, con i margini bianchi tolti. */
+/**
+ * Pagine del PDF una sotto l'altra, senza i margini bianchi: al 100% larghe quanto lo schermo,
+ * ingrandite si scorrono anche di lato.
+ */
 @Composable
-private fun PdfPages(file: File) {
+private fun PdfPages(file: File, percent: Int, scroll: ScrollState) {
+    val opened by produceState<Result<PdfDocument>?>(null, file) {
+        // l'apertura non si interrompe a metà: un PDF aperto va sempre chiuso
+        val result = withContext(Dispatchers.IO + NonCancellable) { runCatching { PdfDocument.open(file) } }
+        value = result
+        awaitDispose { result.getOrNull()?.let { Dispatchers.IO.asExecutor().execute(it::close) } }
+    }
+    val result = opened ?: return Message("Apro il PDF…")
+    val pdf = result.getOrElse { return Message("PDF non leggibile: ${it.message}") }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = constraints.maxWidth
-        val pages by produceState<Result<List<ImageBitmap>>?>(null, file, width) {
-            value = withContext(Dispatchers.IO) { runCatching { renderPdf(file, width) } }
-        }
-        val result = pages
-        when {
-            result == null -> Message("Apro il PDF…")
-            result.isFailure -> Message("PDF non leggibile: ${result.exceptionOrNull()?.message}")
-            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                result.getOrDefault(emptyList()).forEach {
-                    Image(it, contentDescription = null, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
-                }
-                Spacer(Modifier.height(64.dp))
+        val density = LocalDensity.current
+        val width = constraints.maxWidth * percent / ChartFit.AUTO_PERCENT
+        val layout = remember(pdf, width, density) { PdfLayout(pdf.ratios, width, with(density) { PDF_GAP.roundToPx() }) }
+        val visible by remember(layout) { derivedStateOf { layout.visible(scroll.value, scroll.viewportSize) } }
+        Column(
+            Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+            verticalArrangement = Arrangement.spacedBy(PDF_GAP),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            layout.heights.forEachIndexed { i, height ->
+                val size = with(density) { Modifier.size(width.toDp(), height.toDp()) }
+                Box(size.background(Color.White)) { if (i in visible) PdfPage(pdf, i, width) }
             }
+            Spacer(Modifier.height(64.dp))
         }
     }
 }
 
-private fun renderPdf(file: File, targetWidth: Int): List<ImageBitmap> =
-    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-        PdfRenderer(fd).use { renderer ->
-            (0 until renderer.pageCount).map { i ->
-                renderer.openPage(i).use { page ->
-                    // un po' più dello schermo: dopo il ritaglio dei margini il testo resta nitido
-                    val scale = (targetWidth.coerceAtLeast(1) * 1.25f / page.width).coerceIn(0.5f, 4f)
-                    val w = (page.width * scale).toInt()
-                    val h = (page.height * scale).toInt()
-                    val full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    full.eraseColor(AndroidColor.WHITE)
-                    page.render(full, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    val pixels = IntArray(w * h)
-                    full.getPixels(pixels, 0, w, 0, 0, w, h)
-                    val b = MarginCrop.contentBounds(pixels, w, h, pad = w / 50)
-                    val cropped = if (b == null) full else Bitmap.createBitmap(full, b.left, b.top, b.right - b.left, b.bottom - b.top)
-                    // RGB_565: metà memoria, così anche un PDF di molte pagine non esaurisce la RAM
-                    val small = cropped.copy(Bitmap.Config.RGB_565, false)
-                    if (cropped !== full) cropped.recycle()
-                    full.recycle()
-                    small.asImageBitmap()
-                }
-            }
-        }
+@Composable
+private fun PdfPage(pdf: PdfDocument, index: Int, width: Int) {
+    // cambiando grandezza resta la pagina di prima, allargata, finché quella nuova è pronta
+    val page by produceState<Result<ImageBitmap?>?>(null, pdf, index, width) {
+        value = withContext(Dispatchers.IO) { runCatching { pdf.render(index, width) } }
     }
+    val result = page ?: return
+    result.exceptionOrNull()?.let {
+        return Text("Pagina ${index + 1} non leggibile: ${it.message}", Modifier.padding(24.dp), color = Color.Black, fontSize = 20.sp)
+    }
+    result.getOrNull()?.let {
+        Image(it, contentDescription = "Pagina ${index + 1}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    }
+}

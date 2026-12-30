@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pedale MIDI finto per provare l'app sull'emulatore (tools/prova_midi.py). Solo nella build
+     di debug: l'APK pubblicato non lo contiene. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name=".VirtualPedalService"
+            android:exported="true"
+            android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.media.midi.MidiDeviceService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.media.midi.MidiDeviceService"
+                android:resource="@xml/virtual_pedal" />
+        </service>
+        <receiver
+            android:name=".VirtualPedalReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

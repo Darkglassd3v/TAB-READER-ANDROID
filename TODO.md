@@ -2,9 +2,7 @@
 
 ## Richieste nuove
 
-- 0.4.0: schermata «Comandi» per la pulsantiera bluetooth (impara il tasto, durata del «tieni
-  premuto») e per il MIDI via USB (note, Control Change, Program Change); A−/A+ come zoom sui
-  PDF; parte preferita (es. «Basso») in tutti i brani; riapertura dell'ultimo brano.
+- Provare una pedaliera MIDI vera via USB (finora solo un dispositivo virtuale).
 
 ## Prossime versioni
 

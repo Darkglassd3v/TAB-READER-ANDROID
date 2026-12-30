@@ -1,0 +1,5 @@
+<devices>
+    <device manufacturer="Tab Reader" product="Pedale di prova" private="true">
+        <output-port name="pedale" />
+    </device>
+</devices>

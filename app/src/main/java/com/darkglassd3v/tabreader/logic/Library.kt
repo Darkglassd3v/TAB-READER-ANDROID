@@ -21,7 +21,10 @@ data class Part(val label: String, val type: String, val file: String) {
 }
 
 @Serializable
-data class Song(val id: String, val title: String, val artist: String = "", val parts: List<Part> = emptyList())
+data class Song(val id: String, val title: String, val artist: String = "", val parts: List<Part> = emptyList()) {
+    /** La parte da aprire: quella preferita (es. «Basso») se il brano ce l'ha, altrimenti la prima. */
+    fun partIndex(preferred: String?): Int = parts.indexOfFirst { it.label == preferred }.coerceAtLeast(0)
+}
 
 @Serializable
 data class SetlistItem(val song: String, val note: String = "")

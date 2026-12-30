@@ -57,13 +57,12 @@ class StageInput(private val prefs: SharedPreferences) {
         val trigger = Trigger.key(event.keyCode)
         val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         if (pressed) lastSignal = trigger
-        val learn = learner
-        if (learn != null || learningKey == event.keyCode) {
+        if (learner != null || learningKey == event.keyCode) {
             // si impara al rilascio: così il rilascio non arriva a un pulsante a schermo
             if (pressed) learningKey = event.keyCode
             if (event.action == KeyEvent.ACTION_UP && learningKey == event.keyCode) {
                 learningKey = null
-                learn?.invoke(trigger)
+                learned(trigger)
             }
             return true
         }
@@ -93,7 +92,7 @@ class StageInput(private val prefs: SharedPreferences) {
     fun midi(message: MidiMessage, ports: MidiPresses, now: Long) {
         val trigger = ports.of(message, settings.latching) ?: return
         lastSignal = trigger
-        learner?.let { return it(trigger) }
+        if (learner != null) return learned(trigger)
         val stage = stage ?: return
         when (val command = settings.commandFor(trigger)) {
             null -> settings.songFor(trigger, stage.songCount)?.let(stage::openSong)
@@ -101,6 +100,13 @@ class StageInput(private val prefs: SharedPreferences) {
             Command.PAGE_PREV -> tap(stage, Turn.PREV, now)
             else -> stage.run(command)
         }
+    }
+
+    /** Si impara un segnale solo: molte pedaliere ne mandano più di uno per colpo. */
+    private fun learned(trigger: Trigger) {
+        val learn = learner
+        learner = null
+        learn?.invoke(trigger)
     }
 
     private fun tap(stage: Stage, turn: Turn, now: Long) {

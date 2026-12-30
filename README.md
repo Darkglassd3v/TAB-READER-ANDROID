@@ -19,7 +19,7 @@ esempio basso e spartito.
   Importa lo zip, apre ogni brano di ogni scaletta col tasto del pedale e controlla ricerca,
   riapertura, tasti del volume, A−/A+ e rotazione; esce con errore se qualcosa non va.
   Attenzione: disinstalla l'app, quindi sul telefono che si usa dal vivo cancella la libreria.
-  Con `--solo-palco` prova in un minuto PDF ingrandito e ripresa dal brano aperto.
+  Con `--solo palco`, `--solo extra` o `--solo giro` ne prova una parte sola.
 - **Provare il MIDI senza pedaliera** (emulatore): `./gradlew :app:assembleDebug`, poi
   `python3 tools/prova_midi.py app/build/outputs/apk/debug/app-debug.apk dist/libreria-….zip`. La
   build di debug contiene un pedale MIDI finto, che l'APK pubblicato non ha.

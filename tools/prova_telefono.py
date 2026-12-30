@@ -28,6 +28,41 @@ def adb(*args, check=True, binary=False):
     return out.stdout if binary else out.stdout.decode("utf-8", "replace")
 
 
+class Pedal:
+    """Pedale bluetooth finto: una tastiera HID creata sul telefono con il comando «hid» di Android.
+
+    Serve per tenere premuto: «adb input keyevent --duration» dà al rilascio l'orario della
+    pressione, quindi per l'app è sempre un tocco breve.
+    """
+
+    # tastiera HID standard: un byte di modificatori, uno riservato, sei tasti
+    DESCRIPTOR = [0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+                  0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x95, 0x01, 0x75, 0x08, 0x81, 0x01, 0x95, 0x06, 0x75, 0x08,
+                  0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00, 0xC0]
+    RIGHT, LEFT = 0x4F, 0x50
+
+    def __init__(self):
+        self._hid = subprocess.Popen(["adb", "shell", "hid", "-"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        self._send(command="register", name="Pedale di prova", vid=0x18D1, pid=0x2C42, bus="bluetooth",
+                   descriptor=self.DESCRIPTOR)
+        time.sleep(2)
+
+    def _send(self, **command):
+        self._hid.stdin.write(json.dumps({"id": 1, **command}) + "\n")
+        self._hid.stdin.flush()
+
+    def press(self, key, seconds=0.1):
+        self._send(command="report", report=[0, 0, key, 0, 0, 0, 0, 0])
+        time.sleep(seconds)
+        self._send(command="report", report=[0] * 8)
+        time.sleep(0.8)
+
+    def close(self):
+        self._hid.stdin.close()
+        self._hid.terminate()
+
+
 def screen():
     """Testi a schermo con il centro del loro riquadro, dal dump di uiautomator."""
     for _ in range(5):
@@ -84,7 +119,7 @@ def import_zip(zip_path):
     wait_text("Libreria importata", timeout=30)
 
 
-def walk_setlist(name, items, songs, shots, problems):
+def walk_setlist(name, items, songs, shots, problems, pedal):
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     while not any(t == name for t, _, _ in screen()):
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -112,19 +147,18 @@ def walk_setlist(name, items, songs, shots, problems):
             problems.append(f"{name} {i} {song['title']}: {e}")
         if i == len(items):
             continue
-        # pedale: pressioni brevi fino alla fine del brano; non devono mai cambiare brano
-        for _ in range(12):
-            label = page_label()
-            if label and label.split("/")[0] == label.split("/")[1]:
+        # pedale: pressioni brevi fino alla fine del brano, più una; non devono mai cambiare brano
+        for _ in range(4):
+            here, total = map(int, (page_label() or "1/1").split("/"))
+            if here == total:
                 break
-            adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT")
-            time.sleep(0.6)
-        adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT")
-        time.sleep(0.8)
+            adb("shell", "input", "keyevent", *["KEYCODE_DPAD_RIGHT"] * (total - here))
+            time.sleep(1.2)
+        pedal.press(Pedal.RIGHT)
         if not any(t == header for t, _, _ in screen()):
             problems.append(f"{name} {i} {song['title']}: una pressione breve a fine brano ha cambiato brano")
         # pedale tenuto giù: brano dopo
-        adb("shell", "input", "keyevent", "--duration", "1000", "KEYCODE_DPAD_RIGHT")
+        pedal.press(Pedal.RIGHT, 1.1)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
@@ -267,8 +301,8 @@ def check_extra(library, songs, problems):
     return steps
 
 
-def check_stage(library, songs, problems):
-    """PDF ingrandito, parte preferita e ripresa dal brano aperto se Android chiude l'app."""
+def check_stage(library, songs, problems, pedal):
+    """Pedale tenuto giù, PDF ingrandito, parte preferita e ripresa dal brano se Android chiude l'app."""
     setlist = library["bands"][0]["setlists"][0]
     found = next(((i, s, p) for i, s in enumerate((songs[x["song"]] for x in setlist["items"]), 1)
                   for p in s["parts"] if p["type"] == "pdf" and len(s["parts"]) > 1), None)
@@ -282,6 +316,14 @@ def check_stage(library, songs, problems):
         tap_text(setlist["name"], exact=True)
         tap_text(song["title"], exact=True)
         wait_text(header, exact=True)
+        if number < len(setlist["items"]):
+            pedal.press(Pedal.RIGHT, 0.6)
+            wait_text(header, exact=True, timeout=3)  # il piede si attarda: gira solo pagina
+            pedal.press(Pedal.RIGHT, 1.1)
+            wait_text(f"{number + 1}/{len(setlist['items'])}  ", timeout=5)
+            pedal.press(Pedal.LEFT, 1.1)
+            wait_text(header, exact=True, timeout=5)
+            steps.append("pedale tenuto giù")
         tap_text(part["label"], exact=True)
         wait_text("Pagina 1", exact=True)
         time.sleep(1)
@@ -343,8 +385,8 @@ def main(argv=None):
     p.add_argument("apk")
     p.add_argument("zip")
     p.add_argument("--shots", type=Path)
-    p.add_argument("--solo-extra", action="store_true", help="salta il giro completo delle scalette")
-    p.add_argument("--solo-palco", action="store_true", help="solo PDF ingrandito e ripresa dal brano aperto (un minuto)")
+    p.add_argument("--solo", choices=["palco", "extra", "giro"],
+                   help="una parte sola: palco (pedale, PDF, ripresa), extra (ricerca, tasti, rotazione), giro (tutti i brani)")
     a = p.parse_args(argv)
     if a.shots:
         a.shots.mkdir(parents=True, exist_ok=True)
@@ -357,31 +399,30 @@ def main(argv=None):
     wait_text("Tab Reader ")
     import_zip(a.zip)
 
-    problems = []
-    steps = check_stage(library, songs, problems)
-    picker = None
-    if not a.solo_palco:
-        picker = import_with_picker(a.zip, problems)
+    problems, steps, walked = [], [], 0
+    pedal = Pedal()
+    if a.solo in (None, "palco"):
+        steps += check_stage(library, songs, problems, pedal)
+    if a.solo in (None, "extra"):
+        if import_with_picker(a.zip, problems):
+            steps.append("import dal selettore")
         steps += check_extra(library, songs, problems)
-    if a.solo_extra or a.solo_palco:
-        library["bands"] = []
-    for band in library["bands"]:
-        for setlist in band["setlists"]:
-            items = [i for i in setlist["items"] if i["song"] in songs]
-            if items:
-                walk_setlist(setlist["name"], items, songs, a.shots, problems)
+    if a.solo in (None, "giro"):
+        for band in library["bands"]:
+            for setlist in band["setlists"]:
+                items = [i for i in setlist["items"] if i["song"] in songs]
+                if items:
+                    walk_setlist(setlist["name"], items, songs, a.shots, problems, pedal)
+                    walked += len(items)
+    pedal.close()
     crashes = adb("logcat", "-d", "-b", "crash", check=False)
     if PKG in crashes:
         problems.append("crash nel logcat:\n" + crashes[-2000:])
-    total = sum(len(s["items"]) for b in library["bands"] for s in b["setlists"])
+    print(f"Percorsi: {', '.join(steps) or 'nessuno'}; brani del giro: {walked}")
     if problems:
-        print(f"Percorsi extra: {', '.join(steps)}")
         print("PROBLEMI:\n- " + "\n- ".join(problems))
         return 1
-    if picker:
-        steps.insert(0, "import dal selettore")
-    print(f"Percorsi extra: {', '.join(steps)}")
-    print(f"OK: {total} brani aperti in {sum(len(b['setlists']) for b in library['bands'])} scalette, nessun errore")
+    print("OK: nessun errore")
     return 0
 
 
